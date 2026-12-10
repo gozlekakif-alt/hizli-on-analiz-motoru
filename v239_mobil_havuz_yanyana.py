@@ -41,7 +41,7 @@ for idx in (j-1,j):
 names=["Cok sicak","Sicak","Ilik","Soguk","Cok soguk"]
 def render(idx,other):
     d=draws[idx];actual=set(d["nums"]);otheractual=set(draws[other]["nums"])
-    pools,loc=pools_by_index[idx];otherloc=pools_by_index[other]
+    pools,loc=pools_by_index[idx];otherloc=pools_by_index[other][1]
     g,f=daycounters[idx]
     out=[f'<div class="panel"><h3>{d["no"]} · {d["dt"][11:16]}</h3><p class="date">{d["day"]}</p>']
     for h,pool in enumerate(pools):
