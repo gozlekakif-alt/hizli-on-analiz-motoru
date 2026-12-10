@@ -79,3 +79,54 @@ body=css+'<div class="wrap">'+render(j-1,j)+render(j,j-1)+'</div>'
 body+='<p class="legend">Yesil: gercek cikan · Kirmizi: iki cekiliste ortak · Mavi cerceve: havuz degistiren. ↑ daha sicak, ↓ daha soguk, → ayni.</p>'
 components.html(body,height=2050,scrolling=True)
 st.info("Yeni cekilis secildiginde onceki ve yeni sonuc birlikte degisir. Havuzlar hedef cekilis oncesi olusturulur.")
+
+# Hedef cekilis olusum analizi: yalnizca ONCEKI bilgiyle havuzlar,
+# ardindan gercek cikan 20 ve cikmayan 60'in karsilastirmasi.
+import pandas as pd
+st.divider()
+st.subheader("Hedef 20 sayi nasil olustu?")
+def build_day_analysis(selected_day):
+    candidates=[];summaries=[]
+    for i in range(72,len(draws)):
+        d=draws[i]
+        if d["day"]!=selected_day:continue
+        pools,loc=before(i)
+        previous_loc=before(i-1)[1] if i>=73 else loc
+        pre_freq=Counter(n for x in draws[i-72:i] for n in x["nums"])
+        pre_day=Counter(n for x in draws[:i] if x["day"]==selected_day for n in x["nums"])
+        actual=set(d["nums"])
+        prior_actual=set(draws[i-1]["nums"]) if i else set()
+        family_count=Counter(n%10 for n in actual)
+        row={"Cekilis":d["no"],"Saat":d["dt"][11:16],
+             "Ortak onceki":len(actual&prior_actual)}
+        for h,pool in enumerate(pools,1):
+            row[f"H{h} gelen"]=len(actual.intersection(pool))
+        for fam in range(10):row[f"Aile {fam} gelen"]=family_count[fam]
+        summaries.append(row)
+        for n in range(1,81):
+            old=previous_loc[n];new=loc[n]
+            candidates.append({"Cekilis":d["no"],"Saat":d["dt"][11:16],
+                "Sayi":n,"Geldi":int(n in actual),"Havuz once":new+1,
+                "72C once":pre_freq[n],"G once":pre_day[n],
+                "Aile":n%10,"Onceki cekiliste geldi":int(n in prior_actual),
+                "Yon":("Yukari" if new<old else "Asagi" if new>old else "Sabit")})
+    return pd.DataFrame(summaries),pd.DataFrame(candidates)
+
+summary,all_candidates=build_day_analysis(day)
+if not summary.empty:
+    chosen=summary[summary["Cekilis"]==draws[j]["no"]]
+    if len(chosen):
+        r=chosen.iloc[0]
+        st.write("**Secilen hedef cekilis:**",int(r["Cekilis"]),
+                 "| **Oncekiyle ortak:**",int(r["Ortak onceki"]))
+        st.write("**Havuzlardan gelen 20:**"," · ".join(f"H{k}: {int(r[f'H{k} gelen'])}" for k in range(1,6)))
+        st.write("**Son hane aileleri:**"," · ".join(f"{k}: {int(r[f'Aile {k} gelen'])}" for k in range(10)))
+    st.caption("Analizde havuz, G ve 72C hedef sonuc ONCESINE aittir. Geldi sutunu sadece sonradan kontrol icindir.")
+    st.dataframe(summary,hide_index=True,use_container_width=True)
+    st.download_button("Gunluk hedef olusum CSV indir",
+        summary.to_csv(index=False).encode("utf-8-sig"),
+        f"hedef_20_olusum_{day}.csv",mime="text/csv")
+    st.download_button("80 sayi: gelen ve gelmeyen CSV indir",
+        all_candidates.to_csv(index=False).encode("utf-8-sig"),
+        f"hedef_80_aday_{day}.csv",mime="text/csv")
+    st.warning("Bu tablolar gozlemseldir; gelecekteki 20 sayiyi onceden bildigimiz anlamina gelmez.")
