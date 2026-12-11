@@ -114,6 +114,28 @@ def live_brain(history):
     result=forecast(history)
     pink=result["pink"];yellow=result["yellow"]
     latest=history[-1]
+    # Persist the next forecast BEFORE its result exists; never fabricate historical logs.
+    try:
+        from tahmin_kayit_v241 import sync_journal
+        journal=sync_journal(history,result)
+        scored=[e for e in journal if e.get("status")=="scored"]
+        pending=[e for e in journal if e.get("status")=="pending"]
+        st.success(f"Kalıcı tahmin günlüğü: {len(scored)} gerçek sonuçla puanlandı · {len(pending)} bekliyor.")
+        if pending:
+            e=pending[-1]
+            st.caption(f"Çekiliş {e['target_no']} için iki kolon GitHub'a sonuçtan önce kaydedildi.")
+        if scored:
+            recent=scored[-30:]
+            avgp=sum(e["pink_hits"] for e in recent)/len(recent)
+            avgy=sum(e["yellow_hits"] for e in recent)/len(recent)
+            st.write(f"**Gerçekten önceden kaydedilmiş son {len(recent)} tahmin:** Pembe {avgp:.2f}/10 · Sarı {avgy:.2f}/10")
+            with st.expander("Kalıcı gerçek tahmin sonuçları"):
+                st.dataframe([{"Hedef çekiliş":e["target_no"],"Pembe":e["pink_hits"],
+                               "Sarı":e["yellow_hits"],"Tahmin kaydı (UTC)":e["created_utc"]}
+                              for e in reversed(scored[-50:])],hide_index=True,use_container_width=True)
+    except Exception as exc:
+        st.error(f"Kalıcı tahmin günlüğü kaydedilemedi: {exc}")
+        st.caption("Bu durumda ekrandaki tahmin kalıcı olarak kayıt altına alınmış sayılmaz.")
     st.write("**Son kayıt:**",latest["no"],latest["dt"]," · **Veri:**",len(history),"çekiliş")
     st.write("**Pembe havuz dağılımı:**"," · ".join(f"H{i+1}: {result['quota'][i]}" for i in range(5)))
     st.markdown("**🩷 Pembe:** "+" · ".join(f"{n:02d}" for n in pink))
