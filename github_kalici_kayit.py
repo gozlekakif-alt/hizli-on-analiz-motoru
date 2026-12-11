@@ -7,7 +7,7 @@ import streamlit as st
 from v11_arastirma import read_draws
 
 REPO = "gozlekakif-alt/hizli-on-analiz-motoru"
-PATH = "veri.txt"
+PATH = "veri_yeni.txt"
 
 def request_github(method="GET", payload=None):
     token = st.secrets.get("GITHUB_TOKEN", "")
