@@ -102,6 +102,77 @@ if st.session_state.added_draw_lines:
 
 if bad:st.warning(f"Hatali satir sayisi: {len(bad)}")
 st.metric("Yeni arşivde kayıtlı çekiliş",len(draws))
+
+def live_brain(history):
+    """Causal, deterministic heuristic; no future draws or claim of predictive advantage."""
+    if not history:
+        return
+    from math import log
+    st.divider()
+    st.subheader("Canlı Analiz Beyni · sonraki çekiliş")
+    st.caption("Her yeni GitHub kaydında otomatik yeniden hesaplanır. Yalnızca kaydedilmiş geçmişi kullanır; tahmin başarısı garanti değildir.")
+    latest=history[-1]
+    day=latest["day"]
+    last=history[-72:]
+    freq=Counter(n for d in last for n in d["nums"])
+    g=Counter(n for d in history if d["day"]==day for n in d["nums"])
+    h12=Counter(n for d in history[-12:] for n in d["nums"])
+    h3=Counter(n for d in history[-3:] for n in d["nums"])
+    prev=set(latest["nums"])
+    rank=sorted(range(1,81),key=lambda n:(-freq[n],n))
+    pools=[rank[k:k+16] for k in range(0,80,16)]
+    location={n:i for i,p in enumerate(pools) for n in p}
+    oldfreq=Counter(n for d in history[-73:-1] for n in d["nums"])
+    oldrank=sorted(range(1,81),key=lambda n:(-oldfreq[n],n))
+    oldloc={n:i for i in range(5) for n in oldrank[i*16:(i+1)*16]}
+    # Hour-level activity: 12 draws, recency: 3 draws, long term: up to 72.
+    # Shrink scores when little data is available to avoid extreme frequency noise.
+    scores={}
+    for n in range(1,81):
+        long=(freq[n]+2)/(len(last)+8)
+        short=(h12[n]+2)/(min(len(history),12)+8)
+        micro=(h3[n]+1)/(min(len(history),3)+4)
+        drift=oldloc.get(n,location[n])-location[n]
+        scores[n]=.43*long+.35*short+.22*micro+.004*drift
+    # Two diversified 10-number columns, with representation across all 5 pools.
+    def pick(offset):
+        selected=[]
+        for h in range(5):
+            choices=sorted(pools[h],key=lambda n:(-scores[n]+(.012 if n in prev else 0)+(.008 if (n+offset)%3==0 else 0),n))
+            selected.extend(choices[offset%2:offset%2+2])
+        # keep ten distinct numbers, including all five pools
+        return sorted(selected)
+    pink=pick(0)
+    yellow=pick(1)
+    st.write("**Son kayıt:**",latest["no"],latest["dt"]," · **Analiz edilen:**",len(history),"çekiliş")
+    st.write("**Pembe 10'lu:**"," · ".join(f"{n:02d}" for n in pink))
+    st.write("**Sarı 10'lu:**"," · ".join(f"{n:02d}" for n in yellow))
+    st.caption("Her havuzdan ikişer sayı seçilen deneysel başlangıç modeli. Aile dağılımı sabitlenmez; puanlar 72Ç, son 12, son 3 ve havuz yönünden hesaplanır.")
+    if len(history)>1:
+        prevhist=history[:-1]
+        def historical_pick(h,offset):
+            f=Counter(n for d in h[-72:] for n in d["nums"])
+            s=Counter(n for d in h[-12:] for n in d["nums"])
+            m=Counter(n for d in h[-3:] for n in d["nums"])
+            r=sorted(range(1,81),key=lambda n:(-f[n],n))
+            p=[r[k:k+16] for k in range(0,80,16)]
+            old=set(h[-1]["nums"])
+            sc={n:.43*(f[n]+2)/(min(len(h),72)+8)+.35*(s[n]+2)/(min(len(h),12)+8)+.22*(m[n]+1)/(min(len(h),3)+4) for n in range(1,81)}
+            return sorted(n for pool in p for n in sorted(pool,key=lambda n:(-sc[n]+(.012 if n in old else 0)+(.008 if (n+offset)%3==0 else 0),n))[offset%2:offset%2+2])
+        target=set(latest["nums"])
+        hp=historical_pick(prevhist,0)
+        hy=historical_pick(prevhist,1)
+        st.write("**Son çekiliş geriye dönük kontrol:** Pembe",len(set(hp)&target),"/10 · Sarı",len(set(hy)&target),"/10")
+        st.caption("Bu kontrol son çekilişten önceki verilerle hesaplanır. Rastgele 10'lu kolonun beklenen isabeti 2,5/10'dur.")
+    with st.expander("Makro / mikro / aile izleme"):
+        st.write("**Havuzların son çekilişteki isabetleri:**"," · ".join(f"H{i+1}: {len(set(p)&prev)}" for i,p in enumerate(pools)))
+        st.write("**Son hane aileleri:**"," · ".join(f"{k}: {sum(n%10==k for n in prev)}" for k in range(10)))
+        st.write("**Havuz yönü (yukarı/aşağı):**",sum(oldloc.get(n,location[n])>location[n] for n in range(1,81)),"↑ /",sum(oldloc.get(n,location[n])<location[n] for n in range(1,81)),"↓")
+        st.dataframe([{"Sayı":n,"Havuz":location[n]+1,"G":g[n],"72Ç":freq[n],"Son 12":h12[n],"Son 3":h3[n],"Aile":n%10,"Puan":round(scores[n],4)} for n in sorted(scores,key=scores.get,reverse=True)],hide_index=True,use_container_width=True)
+
+
+live_brain(draws)
+
 if len(draws)<74:
     st.info(f"Arşivde {len(draws)} çekiliş var. 72 çekiliş tamamlanana kadar havuzlar mevcut verilerin frekansına göre sıralanır; 72Ç geçici sayımdır. Tam iki çekiliş karşılaştırması için {74-len(draws)} çekiliş daha gerekir.")
     if draws:
