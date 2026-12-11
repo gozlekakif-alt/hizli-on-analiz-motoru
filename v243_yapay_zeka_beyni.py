@@ -8,7 +8,7 @@ from math import exp
 from ogrenen_beyin_v242 import validate
 
 WINDOWS=(3,6,12,36,72)
-EXPERTS=("short","hour","three_hour","day","long","pair","triple","gap")
+EXPERTS=("short","hour","three_hour","day","long","pair","triple","gap","frequency_context")
 def _normalized(values):
     lo=min(values.values());hi=max(values.values())
     return {n:(values[n]-lo)/(hi-lo) if hi>lo else .5 for n in values}
@@ -41,8 +41,29 @@ def expert_scores(history):
     gap={}
     for n in nums:
         gap[n]=next((i for i,d in enumerate(reversed(history)) if n in d["nums"]),len(history))
+    # Learn which PRE-draw frequency quartiles historically contained the
+    # actual 20 numbers. No target result enters its own features.
+    # Each quartile has 20 candidates; baseline per-number hit rate is 0.25.
+    from ogrenen_beyin_v242 import experience
+    quartile_hits=Counter()
+    quartile_trials=Counter()
+    for i in range(max(1,len(history)-36),len(history)):
+        e=experience(history[:i],history[i])
+        if e is None:continue
+        for row in e["records"]:
+            key=(row["G_rank_quartile_before"],row["72C_rank_quartile_before"])
+            quartile_trials[key]+=1
+            quartile_hits[key]+=int(row["drawn"])
+    day_counts=Counter(n for d in today for n in d["nums"])
+    last_counts=Counter(n for d in history[-72:] for n in d["nums"])
+    day_rank={n:i//20+1 for i,n in enumerate(sorted(nums,key=lambda n:(-day_counts[n],n)))}
+    c72_rank={n:i//20+1 for i,n in enumerate(sorted(nums,key=lambda n:(-last_counts[n],n)))}
+    context={}
+    for n in nums:
+        key=(day_rank[n],c72_rank[n])
+        context[n]=(quartile_hits[key]+5)/(quartile_trials[key]+20)
     return dict(zip(EXPERTS,[_normalized(x) for x in
-        (short,hour_score,three,daily,long,pair_score,triple_score,gap)]))
+        (short,hour_score,three,daily,long,pair_score,triple_score,gap,context)]))
 
 def learn_weights(history,window=24,min_train=24):
     """Online exponential-weights update. Each historical expert is graded only
