@@ -103,22 +103,25 @@ if st.session_state.added_draw_lines:
 if bad:st.warning(f"Hatali satir sayisi: {len(bad)}")
 st.metric("Yeni arşivde kayıtlı çekiliş",len(draws))
 if len(draws)<74:
-    st.info(f"Yeni arşiv sıfırdan başladı. 5×16 havuzların tam karşılaştırması için {74-len(draws)} çekiliş daha gerekli. Günlük ve 72Ç sayaçları mevcut kayıtlar üzerinden aşağıdadır.")
-    from collections import Counter as _Counter
-    from datetime import datetime as _dt
+    st.info(f"Arşivde {len(draws)} çekiliş var. 72 çekiliş tamamlanana kadar havuzlar mevcut verilerin frekansına göre sıralanır; 72Ç geçici sayımdır. Tam iki çekiliş karşılaştırması için {74-len(draws)} çekiliş daha gerekir.")
     if draws:
         latest=draws[-1]
-        daily=_Counter(n for d in draws if d["day"]==latest["day"] for n in d["nums"])
-        recent=_Counter(n for d in draws[-72:] for n in d["nums"])
+        daily=Counter(n for d in draws if d["day"]==latest["day"] for n in d["nums"])
+        recent=Counter(n for d in draws[-72:] for n in d["nums"])
+        rank=sorted(range(1,81),key=lambda n:(-recent[n],n))
+        pools=[rank[k:k+16] for k in range(0,80,16)]
+        actual=set(latest["nums"])
         st.write("**Son çekiliş:**",latest["no"],latest["dt"])
-        st.caption("Sayı altında G/72Ç. 72 çekiliş tamamlanana kadar 72Ç mevcut çekilişler üzerinden hesaplanır.")
-        for start in range(1,81,16):
-            st.write(f"**Geçici grup {1+(start-1)//16}**")
-            rows=[]
-            for offset in range(0,16,4):
-                rows.append("  |  ".join(f"{n:02d}  {daily[n]}/{recent[n]}" for n in range(start+offset,start+offset+4)))
-            st.code("\\n".join(rows))
+        st.caption("80 sayının tamamı 5 havuz × 16 kare olarak gösterilir. Her karenin altında G/72Ç bulunur. Yeşil: son çekilişte çıkan.")
+        parts=['<style>*{box-sizing:border-box}body{background:#0e1117;color:#fafafa;font-family:system-ui,Arial,sans-serif;margin:0}.pool{margin:0 0 15px}.title{font-weight:700;font-size:15px;margin:5px 0 7px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.cell{min-width:0;min-height:65px;border-radius:8px;background:#282c34;border:2px solid #424753;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}.hit{background:#137d48;border-color:#32bb78}.num{font-size:19px;font-weight:750}.freq{font-size:12px;color:#e5e7eb}</style>']
+        for h,pool in enumerate(pools,1):
+            parts.append(f'<div class="pool"><div class="title">H{h} · {["Çok sıcak","Sıcak","Ilık","Soğuk","Çok soğuk"][h-1]} · 16 sayı</div><div class="grid">')
+            for n in pool:
+                parts.append(f'<div class="cell{" hit" if n in actual else ""}"><div class="num">{n:02d}</div><div class="freq">{daily[n]}/{recent[n]}</div></div>')
+            parts.append('</div></div>')
+        components.html("".join(parts),height=1900,scrolling=False)
     st.stop()
+
 def before(i):
     freq=Counter(n for d in draws[i-72:i] for n in d["nums"])
     rank=sorted(range(1,81),key=lambda n:(-freq[n],n))
