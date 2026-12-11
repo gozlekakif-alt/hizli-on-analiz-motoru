@@ -1,0 +1,96 @@
+# -*- coding: utf-8 -*-
+"""V242: chronological experience memory from actual 20-number draws.
+No prediction is evaluated on information from its target draw.
+"""
+from collections import Counter
+from itertools import combinations
+
+WINDOWS = (3, 6, 12, 36, 72)
+
+def validate(draw):
+    nums = draw["nums"]
+    if len(nums) != 20 or len(set(nums)) != 20 or any(not isinstance(n, int) or not 1 <= n <= 80 for n in nums):
+        raise ValueError("Each draw must contain 20 unique integers in 1..80")
+
+def frozen_pools(history):
+    """Rebuild at the first draw of each clock hour; retain during that hour."""
+    if not history:
+        return [list(range(i + 1, i + 17)) for i in range(0, 80, 16)]
+    previous = history[-1]
+    hour = previous["dt"][:13]
+    first = next((i for i in range(len(history) - 1, -1, -1)
+                  if i == 0 or history[i-1]["dt"][:13] != hour), 0)
+    # Pools used for the last observed draw were built BEFORE that hour started.
+    base = history[:first]
+    freq = Counter(n for d in base[-72:] for n in d["nums"])
+    ordered = sorted(range(1, 81), key=lambda n: (-freq[n], n))
+    return [ordered[i:i+16] for i in range(0, 80, 16)]
+
+def snapshot(history):
+    """Only prior observations enter features for the next target."""
+    if not history:
+        return None
+    for d in history:
+        validate(d)
+    last = history[-1]
+    pools = frozen_pools(history)
+    loc = {n: (i + 1, j + 1) for i, p in enumerate(pools) for j, n in enumerate(p)}
+    daily = [d for d in history if d["day"] == last["day"]]
+    counts = {w: Counter(n for d in history[-w:] for n in d["nums"]) for w in WINDOWS}
+    counts["day"] = Counter(n for d in daily for n in d["nums"])
+    seen = set(last["nums"])
+    gaps = {}
+    for n in range(1, 81):
+        gaps[n] = next((k for k, d in enumerate(reversed(history)) if n in d["nums"]), len(history))
+    return {"pools": pools, "loc": loc, "counts": counts, "gaps": gaps,
+            "last": seen, "source_no": last["no"]}
+
+def experience(before, actual):
+    """Immutable per-draw experience; preserves all 80 outcomes and relationships."""
+    validate(actual)
+    pre = snapshot(before)
+    if pre is None:
+        return None
+    hit = set(actual["nums"])
+    pool_counts = [sum(n in hit for n in p) for p in pre["pools"]]
+    pair_counts = Counter(tuple(sorted(p)) for p in combinations(hit, 2))
+    triple_counts = Counter(tuple(sorted(p)) for p in combinations(hit, 3))
+    records = []
+    for n in range(1, 81):
+        records.append({"number": n, "drawn": n in hit,
+                        "pool": pre["loc"][n][0], "position": pre["loc"][n][1],
+                        "G_before": pre["counts"]["day"][n],
+                        "72C_before": pre["counts"][72][n],
+                        "gap_before": pre["gaps"][n]})
+    return {"source_no": pre["source_no"], "target_no": actual["no"],
+            "target_dt": actual["dt"], "numbers": sorted(hit),
+            "pool_counts": pool_counts, "overlap_previous": len(hit & pre["last"]),
+            "pairs": [list(k) for k in pair_counts],
+            "triples": [list(k) for k in triple_counts],
+            "records": records}
+
+def replay(draws):
+    """Chronological replay, never using future results for a prior snapshot."""
+    ordered = sorted(draws, key=lambda d: (d["dt"], d["no"]))
+    if len({d["no"] for d in ordered}) != len(ordered):
+        raise ValueError("Duplicate draw number")
+    for d in ordered:
+        validate(d)
+    return [experience(ordered[:i], ordered[i]) for i in range(1, len(ordered))]
+
+def learned_summary(draws):
+    """Experience-derived statistics for downstream coupon generators."""
+    memories = replay(draws)
+    pair = Counter()
+    triple = Counter()
+    by_pool = Counter()
+    by_hour = {}
+    for e in memories:
+        pair.update(tuple(x) for x in e["pairs"])
+        triple.update(tuple(x) for x in e["triples"])
+        by_pool.update({i+1: e["pool_counts"][i] for i in range(5)})
+        hour = e["target_dt"][:13]
+        by_hour.setdefault(hour, []).append(e["pool_counts"])
+    return {"experiences": len(memories), "pairs": pair,
+            "triples": triple, "pool_totals": by_pool,
+            "hour_profiles": by_hour, "latest": snapshot(draws)}
