@@ -12,19 +12,20 @@ def validate(draw):
     if len(nums) != 20 or len(set(nums)) != 20 or any(not isinstance(n, int) or not 1 <= n <= 80 for n in nums):
         raise ValueError("Each draw must contain 20 unique integers in 1..80")
 
-def frozen_pools(history):
-    """Rebuild at the first draw of each clock hour; retain during that hour."""
+def frozen_pools(history, target_dt=None):
+    """Pools are rebuilt on the first draw of each hour from PRE-hour 72 draws.
+    For a future hour, all completed history is available.
+    """
     if not history:
-        return [list(range(i + 1, i + 17)) for i in range(0, 80, 16)]
-    previous = history[-1]
-    hour = previous["dt"][:13]
-    first = next((i for i in range(len(history) - 1, -1, -1)
-                  if i == 0 or history[i-1]["dt"][:13] != hour), 0)
-    # Pools used for the last observed draw were built BEFORE that hour started.
-    base = history[:first]
-    freq = Counter(n for d in base[-72:] for n in d["nums"])
-    ordered = sorted(range(1, 81), key=lambda n: (-freq[n], n))
-    return [ordered[i:i+16] for i in range(0, 80, 16)]
+        return [list(range(i+1,i+17)) for i in range(0,80,16)]
+    hour=(target_dt or history[-1]["dt"])[:13]
+    start=len(history)
+    while start>0 and history[start-1]["dt"][:13]==hour:
+        start-=1
+    base=history[:start][-72:]
+    freq=Counter(n for d in base for n in d["nums"])
+    ordered=sorted(range(1,81),key=lambda n:(-freq[n],n))
+    return [ordered[i:i+16] for i in range(0,80,16)]
 
 def snapshot(history):
     """Only prior observations enter features for the next target."""
