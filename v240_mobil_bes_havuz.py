@@ -134,7 +134,7 @@ def live_brain(history):
         result=ai_forecast(history)
         st.write("**🩷 Pembe:**"," · ".join(f"{n:02d}" for n in result["pink"]))
         st.write("**💛 Sarı:**"," · ".join(f"{n:02d}" for n in result["yellow"]))
-        st.caption(f"Model: V243 · Önceki {result['tested']} çekiliş üzerinden uyarlama · 9 uzman.")
+        st.caption(f"Model: V243 · Önceki {result['tested']} çekiliş üzerinden uyarlama · 10 uzman.")
         st.dataframe([{"Uzman":k,"Ağırlık":round(v,4),"Geçmiş performans farkı":round(result["skill"][k],4)}
                       for k,v in result["weights"].items()],hide_index=True,use_container_width=True)
         if len(history)>=26:
