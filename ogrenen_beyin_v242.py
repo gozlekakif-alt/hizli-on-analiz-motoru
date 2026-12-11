@@ -65,12 +65,43 @@ def experience(before, actual):
     pre["counts"]["day"] = Counter(n for d in before if d["day"] == actual["day"]
                                     for n in d["nums"])
     pool_counts = [sum(n in hit for n in p) for p in pre["pools"]]
+    # Target identity: pool, numerical bands and each drawn number's pre-result state.
+    bands=[list(range(k,k+10)) for k in range(1,81,10)]
+    band_counts=[len(hit.intersection(b)) for b in bands]
+    prev=set(before[-1]["nums"])
+    prev_pool_counts=[len(prev.intersection(p)) for p in pools]
+    prev_band_counts=[len(prev.intersection(b)) for b in bands]
+    transitions={
+        "from_no":before[-1]["no"],"to_no":actual["no"],
+        "retained":sorted(hit & prev),
+        "departed":sorted(prev-hit),
+        "arrived":sorted(hit-prev),
+        "retained_count":len(hit & prev),
+        "pool_before":prev_pool_counts,
+        "pool_after":[len(hit.intersection(p)) for p in pools],
+        "pool_delta":[len(hit.intersection(p))-len(prev.intersection(p)) for p in pools],
+        "band_before":prev_band_counts,
+        "band_after":band_counts,
+        "band_delta":[len(hit.intersection(b))-len(prev.intersection(b)) for b in bands],
+        "pool_band_matrix":[[len(hit.intersection(set(p)).intersection(b)) for b in bands] for p in pools],
+        "same_frozen_pool_basis":before[-1]["dt"][:13]==actual["dt"][:13],
+    }
+    identity={
+        "band_counts":band_counts,
+        "odd_count":sum(n%2==1 for n in hit),
+        "even_count":sum(n%2==0 for n in hit),
+        "lower_half_count":sum(n<=40 for n in hit),
+        "upper_half_count":sum(n>40 for n in hit),
+        "last_digit_counts":[sum(n%10==d for n in hit) for d in range(10)],
+    }
     pair_counts = Counter(tuple(sorted(p)) for p in combinations(hit, 2))
     triple_counts = Counter(tuple(sorted(p)) for p in combinations(hit, 3))
     records = []
     for n in range(1, 81):
         records.append({"number": n, "drawn": n in hit,
                         "pool": pre["loc"][n][0], "position": pre["loc"][n][1],
+                        "band": (n-1)//10+1, "last_digit":n%10,
+                        "in_previous":n in prev,
                         "G_before": pre["counts"]["day"][n],
                         "72C_before": pre["counts"][72][n],
                         "gap_before": pre["gaps"][n]})
@@ -93,6 +124,7 @@ def experience(before, actual):
     return {"source_no": pre["source_no"], "target_no": actual["no"],
             "target_dt": actual["dt"], "numbers": sorted(hit),
             "frequency_profile":frequency_profile,
+            "identity":identity,"transition":transitions,
             "pool_counts": pool_counts, "overlap_previous": len(hit & pre["last"]),
             "pairs": [list(k) for k in pair_counts],
             "triples": [list(k) for k in triple_counts],
