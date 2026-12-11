@@ -178,7 +178,20 @@ def live_brain(history):
         previous,_,_,_,_,_=forecast(history[:-1],0)
         previous_y,_,_,_,_,_=forecast(history[:-1],1)
         actual=set(latest["nums"])
-        st.write("**Son çekilişin önceden hesaplanabilen kontrolü:** Pembe",len(actual.intersection(previous)),"/10 · Sarı",len(actual.intersection(previous_y)),"/10")
+        st.markdown("### Önceki kolonların gerçek isabetleri")
+        st.caption(f"Önceki {history[-2]['no']} numaralı çekilişten sonra hesaplanan kolonlar → {latest['no']} numaralı çekiliş sonucu. Yeşil = isabet, kırmızı = çıkmadı.")
+        def show_hits(label, numbers):
+            hits=set(numbers)&actual
+            st.markdown(f"**{label}: {len(hits)}/10 isabet**")
+            html="".join(
+                f'<span style="display:inline-block;min-width:38px;text-align:center;margin:3px;padding:8px 5px;border-radius:8px;border:2px solid {"#16a34a" if n in hits else "#b91c1c"};background:{"#14532d" if n in hits else "#3f1717"};color:white;font-weight:700">{n:02d}{" ✓" if n in hits else ""}</span>'
+                for n in numbers
+            )
+            st.markdown(html,unsafe_allow_html=True)
+            st.caption("İsabet edenler: "+(", ".join(f"{n:02d}" for n in sorted(hits)) if hits else "Yok"))
+        show_hits("🩷 Pembe",previous)
+        show_hits("💛 Sarı",previous_y)
+        st.caption("Üstteki güncel pembe/sarı kolonlar ise BİR SONRAKİ çekiliş içindir; henüz isabetleri bilinmez.")
     if len(history)>=15:
         tests=[]
         start=max(1,len(history)-60)
