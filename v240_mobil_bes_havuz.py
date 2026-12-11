@@ -137,11 +137,13 @@ def live_brain(history):
         st.caption(f"Model: V243 · Önceki {result['tested']} çekiliş üzerinden uyarlama · 10 uzman.")
         st.dataframe([{"Uzman":k,"Ağırlık":round(v,4),"Geçmiş performans farkı":round(result["skill"][k],4)}
                       for k,v in result["weights"].items()],hide_index=True,use_container_width=True)
-        if len(history)>=26:
-            trials=ai_backtest(history,window=12)
+        st.caption("Hızlı mod: otomatik geçmiş testi kapalı; yalnızca düğmeyle çalışır.")
+        if len(history)>=26 and st.button("Son 12 çekilişi test et",key="v243_last12_test"):
+            with st.spinner("12 çekilişin geçmiş testi hesaplanıyor..."):
+                trials=ai_backtest(history,window=12)
             if trials:
                 st.write(f"**V243 geçmişe dönük test ({len(trials)} hedef):** Pembe {sum(x['pink_hits'] for x in trials)/len(trials):.2f}/10 · Sarı {sum(x['yellow_hits'] for x in trials)/len(trials):.2f}/10")
-                st.caption("Bunlar sonradan hesaplanmış simülasyonlardır; önceden oynanmış kupon değildir. Rastgele beklenti 2,50/10.")
+                st.caption("Geriye dönük simülasyon; önceden kaydedilmiş kupon değil. Rastgele beklenti 2,50/10.")
         with st.expander("V243 · En baştan tüm arşiv testi"):
             st.caption("Arşivdeki ilk çekiliş başlangıç verisidir. İkinci çekilişten itibaren her hedef, yalnızca kendisinden önceki sonuçlarla tahmin edilir. Bunlar GERİYE DÖNÜK SİMÜLASYONLARDIR; önceden kaydedilmiş kupon değildir. Uzun arşivlerde zaman alabilir.")
             if st.button("En baştan tüm çekilişleri test et",key="v243_full_test"):
