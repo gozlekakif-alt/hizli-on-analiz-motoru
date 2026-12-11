@@ -58,7 +58,7 @@ def save_draws(new_lines):
         new_text="\\n".join(merged.values())+"\\n"
         valid,bad=read_draws(new_text)
         if bad or len(valid)!=len(merged):
-            raise ValueError("Çekiliş numarası, tarih/saat veya sayı çakışması var.")
+            raise ValueError("Arşiv doğrulaması başarısız: "+ "; ".join(f"satır {ln}: {reason}" for ln,reason in bad[:8]) + f" (geçerli {len(valid)}, beklenen {len(merged)}, hatalı {len(bad)})")
         if new_text.strip()==old_text.strip():
             return old_text
         try:
