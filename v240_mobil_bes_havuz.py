@@ -138,7 +138,7 @@ def live_brain(history):
         st.dataframe([{"Uzman":k,"Ağırlık":round(v,4),"Geçmiş performans farkı":round(result["skill"][k],4)}
                       for k,v in result["weights"].items()],hide_index=True,use_container_width=True)
         if len(history)>=26:
-            trials=ai_backtest(history,window=60)
+            trials=ai_backtest(history,window=12)
             if trials:
                 st.write(f"**V243 geçmişe dönük test ({len(trials)} hedef):** Pembe {sum(x['pink_hits'] for x in trials)/len(trials):.2f}/10 · Sarı {sum(x['yellow_hits'] for x in trials)/len(trials):.2f}/10")
                 st.caption("Bunlar sonradan hesaplanmış simülasyonlardır; önceden oynanmış kupon değildir. Rastgele beklenti 2,50/10.")
