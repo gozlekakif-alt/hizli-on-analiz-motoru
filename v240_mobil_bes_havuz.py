@@ -104,72 +104,101 @@ if bad:st.warning(f"Hatali satir sayisi: {len(bad)}")
 st.metric("Yeni arşivde kayıtlı çekiliş",len(draws))
 
 def live_brain(history):
-    """Causal, deterministic heuristic; no future draws or claim of predictive advantage."""
+    """Walk-forward adaptive pool and number model; no future-draw leakage."""
     if not history:
         return
-    from math import log
     st.divider()
-    st.subheader("Canlı Analiz Beyni · sonraki çekiliş")
-    st.caption("Her yeni GitHub kaydında otomatik yeniden hesaplanır. Yalnızca kaydedilmiş geçmişi kullanır; tahmin başarısı garanti değildir.")
-    latest=history[-1]
-    day=latest["day"]
-    last=history[-72:]
-    freq=Counter(n for d in last for n in d["nums"])
-    g=Counter(n for d in history if d["day"]==day for n in d["nums"])
-    h12=Counter(n for d in history[-12:] for n in d["nums"])
-    h3=Counter(n for d in history[-3:] for n in d["nums"])
-    prev=set(latest["nums"])
-    rank=sorted(range(1,81),key=lambda n:(-freq[n],n))
-    pools=[rank[k:k+16] for k in range(0,80,16)]
-    location={n:i for i,p in enumerate(pools) for n in p}
-    oldfreq=Counter(n for d in history[-73:-1] for n in d["nums"])
-    oldrank=sorted(range(1,81),key=lambda n:(-oldfreq[n],n))
-    oldloc={n:i for i in range(5) for n in oldrank[i*16:(i+1)*16]}
-    # Hour-level activity: 12 draws, recency: 3 draws, long term: up to 72.
-    # Shrink scores when little data is available to avoid extreme frequency noise.
-    scores={}
-    for n in range(1,81):
-        long=(freq[n]+2)/(len(last)+8)
-        short=(h12[n]+2)/(min(len(history),12)+8)
-        micro=(h3[n]+1)/(min(len(history),3)+4)
-        drift=oldloc.get(n,location[n])-location[n]
-        scores[n]=.43*long+.35*short+.22*micro+.004*drift
-    # Two diversified 10-number columns, with representation across all 5 pools.
-    def pick(offset):
-        selected=[]
-        for h in range(5):
-            choices=sorted(pools[h],key=lambda n:(-scores[n]+(.012 if n in prev else 0)+(.008 if (n+offset)%3==0 else 0),n))
-            selected.extend(choices[offset%2:offset%2+2])
-        # keep ten distinct numbers, including all five pools
-        return sorted(selected)
-    pink=pick(0)
-    yellow=pick(1)
-    st.write("**Son kayıt:**",latest["no"],latest["dt"]," · **Analiz edilen:**",len(history),"çekiliş")
-    st.write("**Pembe 10'lu:**"," · ".join(f"{n:02d}" for n in pink))
-    st.write("**Sarı 10'lu:**"," · ".join(f"{n:02d}" for n in yellow))
-    st.caption("Her havuzdan ikişer sayı seçilen deneysel başlangıç modeli. Aile dağılımı sabitlenmez; puanlar 72Ç, son 12, son 3 ve havuz yönünden hesaplanır.")
-    if len(history)>1:
-        prevhist=history[:-1]
-        def historical_pick(h,offset):
-            f=Counter(n for d in h[-72:] for n in d["nums"])
-            s=Counter(n for d in h[-12:] for n in d["nums"])
-            m=Counter(n for d in h[-3:] for n in d["nums"])
+    st.subheader("Canlı Analiz Beyni · uyarlamalı havuz modeli")
+    st.caption("Sonraki çekiliş için yalnızca geçmiş kullanılır. Model her yeni çekilişte havuz ağırlıklarını yeniden öğrenir.")
+    def forecast(past,variant=0):
+        from math import exp
+        last=past[-72:]
+        counts=Counter(n for d in last for n in d["nums"])
+        order=sorted(range(1,81),key=lambda n:(-counts[n],n))
+        pools=[order[k:k+16] for k in range(0,80,16)]
+        loc={n:i for i,p in enumerate(pools) for n in p}
+        hour=Counter(n for d in past[-12:] for n in d["nums"])
+        short=Counter(n for d in past[-3:] for n in d["nums"])
+        prev=set(past[-1]["nums"])
+        # For each historical target, form pools from data available BEFORE it.
+        # Weight recent observations more; shrink to expected 4 per pool.
+        totals=[0.0]*5
+        weights=0.0
+        for k in range(max(1,len(past)-48),len(past)):
+            if k<1:continue
+            earlier=past[max(0,k-72):k]
+            f=Counter(n for d in earlier for n in d["nums"])
             r=sorted(range(1,81),key=lambda n:(-f[n],n))
-            p=[r[k:k+16] for k in range(0,80,16)]
-            old=set(h[-1]["nums"])
-            sc={n:.43*(f[n]+2)/(min(len(h),72)+8)+.35*(s[n]+2)/(min(len(h),12)+8)+.22*(m[n]+1)/(min(len(h),3)+4) for n in range(1,81)}
-            return sorted(n for pool in p for n in sorted(pool,key=lambda n:(-sc[n]+(.012 if n in old else 0)+(.008 if (n+offset)%3==0 else 0),n))[offset%2:offset%2+2])
-        target=set(latest["nums"])
-        hp=historical_pick(prevhist,0)
-        hy=historical_pick(prevhist,1)
-        st.write("**Son çekiliş geriye dönük kontrol:** Pembe",len(set(hp)&target),"/10 · Sarı",len(set(hy)&target),"/10")
-        st.caption("Bu kontrol son çekilişten önceki verilerle hesaplanır. Rastgele 10'lu kolonun beklenen isabeti 2,5/10'dur.")
-    with st.expander("Makro / mikro / aile izleme"):
-        st.write("**Havuzların son çekilişteki isabetleri:**"," · ".join(f"H{i+1}: {len(set(p)&prev)}" for i,p in enumerate(pools)))
-        st.write("**Son hane aileleri:**"," · ".join(f"{k}: {sum(n%10==k for n in prev)}" for k in range(10)))
-        st.write("**Havuz yönü (yukarı/aşağı):**",sum(oldloc.get(n,location[n])>location[n] for n in range(1,81)),"↑ /",sum(oldloc.get(n,location[n])<location[n] for n in range(1,81)),"↓")
-        st.dataframe([{"Sayı":n,"Havuz":location[n]+1,"G":g[n],"72Ç":freq[n],"Son 12":h12[n],"Son 3":h3[n],"Aile":n%10,"Puan":round(scores[n],4)} for n in sorted(scores,key=scores.get,reverse=True)],hide_index=True,use_container_width=True)
-
+            membership={n:i for i in range(5) for n in r[i*16:(i+1)*16]}
+            w=0.95**(len(past)-1-k)
+            # Learn pool behaviour using pools defined before the target.
+            for n in past[k]["nums"]:
+                totals[membership[n]]+=w
+            weights+=w
+        observed=[x/weights if weights else 4.0 for x in totals]
+        strength=min(0.65,weights/(weights+25.0))
+        expected=[4.0+strength*(x-4.0) for x in observed]
+        # Convert expected 20-number distribution to 10-column quotas.
+        rawquota=[x/2 for x in expected]
+        quota=[max(1,int(x)) for x in rawquota]
+        while sum(quota)<10:
+            i=max(range(5),key=lambda h:(rawquota[h]-quota[h],-h))
+            quota[i]+=1
+        while sum(quota)>10:
+            i=max((h for h in range(5) if quota[h]>1),key=lambda h:(quota[h]-rawquota[h],-h))
+            quota[i]-=1
+        # Within-pool selection: 72, 12, 3, day and last-draw continuity.
+        day=past[-1]["day"]
+        daydraws=[d for d in past if d["day"]==day]
+        daily=Counter(n for d in daydraws for n in d["nums"])
+        scores={}
+        for n in range(1,81):
+            long=(counts[n]+2)/(len(last)+8)
+            h=(hour[n]+2)/(min(len(past),12)+8)
+            s=(short[n]+1)/(min(len(past),3)+4)
+            g=(daily[n]+2)/(len(daydraws)+8)
+            repeat=(1 if n in prev else 0)
+            scores[n]=.35*long+.32*h+.20*s+.13*g + (.006 if variant==1 else -.006)*repeat
+        chosen=[]
+        for i,pool in enumerate(pools):
+            ranked=sorted(pool,key=lambda n:(-scores[n],n))
+            if variant==1:
+                ranked=sorted(pool,key=lambda n:(-scores[n]+(.009 if n%2 else 0),n))
+            chosen+=ranked[:quota[i]]
+        return sorted(chosen),quota,expected,pools,loc,scores
+    pink,quotas,expect,pools,loc,scores=forecast(history,0)
+    yellow,_,_,_,_,_=forecast(history,1)
+    latest=history[-1]
+    st.write("**Son kayıt:**",latest["no"],latest["dt"]," · **Veri:**",len(history),"çekiliş")
+    st.write("**Öğrenilen havuz beklentisi (20 sayı):**"," · ".join(f"H{i+1}: {expect[i]:.2f}" for i in range(5)))
+    st.write("**10'lu kolon havuz dağılımı:**"," · ".join(f"H{i+1}: {quotas[i]}" for i in range(5)))
+    st.write("**Pembe:**"," · ".join(f"{n:02d}" for n in pink))
+    st.write("**Sarı:**"," · ".join(f"{n:02d}" for n in yellow))
+    if len(history)>1:
+        previous,_,_,_,_,_=forecast(history[:-1],0)
+        previous_y,_,_,_,_,_=forecast(history[:-1],1)
+        actual=set(latest["nums"])
+        st.write("**Son çekilişin önceden hesaplanabilen kontrolü:** Pembe",len(actual.intersection(previous)),"/10 · Sarı",len(actual.intersection(previous_y)),"/10")
+    if len(history)>=15:
+        tests=[]
+        start=max(1,len(history)-60)
+        for k in range(start,len(history)):
+            p,_,_,_,_,_=forecast(history[:k],0)
+            y,_,_,_,_,_=forecast(history[:k],1)
+            actual=set(history[k]["nums"])
+            tests.append((len(set(p)&actual),len(set(y)&actual)))
+        avp=sum(x for x,_ in tests)/len(tests)
+        avy=sum(y for _,y in tests)/len(tests)
+        st.write(f"**İleri yürüyen test ({len(tests)} çekiliş):** Pembe {avp:.2f}/10 · Sarı {avy:.2f}/10")
+        st.caption("Rastgele 10 sayının beklenen isabeti 2,50/10. Üstünde olmak tek başına istatistiksel avantaj kanıtı değildir.")
+    with st.expander("80 sayı · makro/mikro puanlar"):
+        last72=Counter(n for d in history[-72:] for n in d["nums"])
+        last12=Counter(n for d in history[-12:] for n in d["nums"])
+        last3=Counter(n for d in history[-3:] for n in d["nums"])
+        day=latest["day"]
+        daily=Counter(n for d in history if d["day"]==day for n in d["nums"])
+        st.dataframe([{"Sayı":n,"Havuz":loc[n]+1,"G":daily[n],"72Ç":last72[n],"Son 12":last12[n],"Son 3":last3[n],"Aile":n%10,"Puan":round(scores[n],4)} for n in sorted(scores,key=scores.get,reverse=True)],hide_index=True,use_container_width=True)
+    st.warning("Bu model geçmişten örüntü arar; bağımsız ve rastgele çekilişlerde havuz hareketleri geleceği güvenilir biçimde haber vermeyebilir.")
 
 live_brain(draws)
 
