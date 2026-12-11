@@ -74,8 +74,25 @@ def experience(before, actual):
                         "G_before": pre["counts"]["day"][n],
                         "72C_before": pre["counts"][72][n],
                         "gap_before": pre["gaps"][n]})
+    # Distribution of ACTUAL outcomes by pre-draw frequency ranks, not post-draw counters.
+    # Quartiles are based on all 80 candidates and ties broken by number.
+    g_order=sorted(range(1,81),key=lambda n:(-pre["counts"]["day"][n],n))
+    c72_order=sorted(range(1,81),key=lambda n:(-pre["counts"][72][n],n))
+    g_rank={n:i//20+1 for i,n in enumerate(g_order)}
+    c72_rank={n:i//20+1 for i,n in enumerate(c72_order)}
+    frequency_profile={
+        "day_quartiles":[sum(n in hit and g_rank[n]==q for n in range(1,81)) for q in range(1,5)],
+        "72_quartiles":[sum(n in hit and c72_rank[n]==q for n in range(1,81)) for q in range(1,5)],
+        "day_mean_before":round(sum(pre["counts"]["day"][n] for n in hit)/20,4),
+        "72_mean_before":round(sum(pre["counts"][72][n] for n in hit)/20,4),
+    }
+    for row in records:
+        n=row["number"]
+        row["G_rank_quartile_before"]=g_rank[n]
+        row["72C_rank_quartile_before"]=c72_rank[n]
     return {"source_no": pre["source_no"], "target_no": actual["no"],
             "target_dt": actual["dt"], "numbers": sorted(hit),
+            "frequency_profile":frequency_profile,
             "pool_counts": pool_counts, "overlap_previous": len(hit & pre["last"]),
             "pairs": [list(k) for k in pair_counts],
             "triples": [list(k) for k in triple_counts],
