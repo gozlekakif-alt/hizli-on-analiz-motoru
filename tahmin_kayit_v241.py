@@ -31,7 +31,7 @@ def read_journal():
     if not isinstance(data,list):raise ValueError("Tahmin günlüğü liste değil.")
     return data,r["sha"]
 
-def sync_journal(history,prediction):
+def _sync_journal_once(history,prediction):
     """Resolve only predictions actually stored before results; persist one next prediction."""
     if not history:return []
     journal,sha=read_journal()
@@ -71,3 +71,19 @@ def sync_journal(history,prediction):
         if sha:payload["sha"]=sha
         _github("PUT",payload)
     return journal
+
+def sync_journal(history,prediction):
+    """Retry optimistic GitHub updates on concurrent writers.
+
+    Re-read the latest journal and reconcile pending results on every retry.
+    Never overwrite a journal with a stale SHA or invent a historical forecast.
+    """
+    for attempt in range(4):
+        try:
+            return _sync_journal_once(history,prediction)
+        except HTTPError as exc:
+            if exc.code not in (409,422) or attempt==3:
+                raise
+            # Another writer updated the file. Next attempt reloads its
+            # latest SHA and entries, then applies only missing changes.
+    raise RuntimeError("Tahmin günlüğü çakışması çözülemedi.")
