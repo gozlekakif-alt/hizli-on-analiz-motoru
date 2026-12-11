@@ -19,15 +19,15 @@ import re
 from datetime import datetime
 
 def parse_pasted(text):
-    pattern=r"Çekiliş\\s*no\\s*:\\s*(\\d+)\\s*\\n\\s*(\\d{2}\\.\\d{2}\\.\\d{4})\\s*[-–]\\s*(\\d{2}:\\d{2})"
+    pattern=r"Çekiliş\s*no\s*:\s*(\d+)\s*\n\s*(\d{2}\.\d{2}\.\d{4})\s*[-–]\s*(\d{2}:\d{2})"
     matches=list(re.finditer(pattern,text,re.I))
     if not matches:
         return [],["Çekiliş no: ve tarih/saat bulunamadı."]
     parsed=[];errors=[]
     for k,m in enumerate(matches):
         segment=text[m.end():matches[k+1].start() if k+1<len(matches) else len(text)]
-        segment=re.sub(r"(?im)^\\s*Detaylar\\s*$","",segment)
-        tokens=re.findall(r"\\d+",segment)
+        segment=re.sub(r"(?im)^\s*Detaylar\s*$","",segment)
+        tokens=re.findall(r"\d+",segment)
         no=m.group(1);when=m.group(2)+" "+m.group(3)
         if len(tokens)!=20:
             errors.append(f"{no}: 20 yerine {len(tokens)} sayı bulundu.")
@@ -50,11 +50,11 @@ if "added_draw_lines" not in st.session_state:
 tab_one,tab_twelve=st.tabs(["Tek çekiliş yükle","12 çekiliş / toplu yükle"])
 with tab_one:
     single_text=st.text_area("Tek çekilişi yapıştır",height=210,key="single_input",
-        placeholder="Çekiliş no:74700\\n11.12.2026-10:12\\n1\\n3\\n...")
+        placeholder="Çekiliş no:74700\n11.12.2026-10:12\n1\n3\n...")
     single_add=st.button("Tek çekilişi kontrol et ve ekle",type="primary",key="single_add")
 with tab_twelve:
     bulk_text=st.text_area("12 çekilişi yapıştır (en yeniden en eskiye olabilir)",height=290,key="bulk_input",
-        placeholder="Çekiliş no:74697\\n11.12.2026-09:57\\n1\\n...\\nDetaylar\\nÇekiliş no:74696...")
+        placeholder="Çekiliş no:74697\n11.12.2026-09:57\n1\n...\nDetaylar\nÇekiliş no:74696...")
     bulk_add=st.button("12 çekilişi kontrol et ve ekle",type="primary",key="bulk_add")
 if single_add or bulk_add:
     parsed,errors=parse_pasted(single_text if single_add else bulk_text)
@@ -75,7 +75,7 @@ if st.session_state.added_draw_lines:
 base_draws,base_bad=read_draws(raw)
 combined={str(d["no"]):f'{d["no"]};'+datetime.fromisoformat(d["dt"]).strftime("%d.%m.%Y %H:%M")+';'+",".join(map(str,d["nums"])) for d in base_draws}
 combined.update(st.session_state.added_draw_lines)
-raw="\\n".join(combined.values())
+raw="\n".join(combined.values())
 draws,bad=read_draws(raw)
 if st.session_state.added_draw_lines:
     st.download_button("Birleşik tüm çekilişleri TXT indir",raw.encode("utf-8-sig"),
