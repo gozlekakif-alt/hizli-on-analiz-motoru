@@ -68,6 +68,21 @@ def save_experiences(draws, target_numbers):
         payload={"message":f"V243 frekans ve ilişki tecrübesi {no}",
                  "content":base64.b64encode(content.encode("utf-8")).decode("ascii"),
                  "branch":"main"}
-        _api(path,payload)
-        created.append(no)
+        for attempt in range(5):
+            try:
+                _api(path,payload)
+                created.append(no)
+                break
+            except HTTPError as exc:
+                if exc.code not in (409,422) or attempt==4:
+                    raise
+                # Re-check the exact draw file after another GitHub writer
+                # changes the branch. Never overwrite a different memory.
+                current=_api(path)
+                if current is not None:
+                    stored=json.loads(base64.b64decode(current["content"]).decode("utf-8"))
+                    if stored!=e:
+                        raise ValueError(f"{no}: Çakışan farklı tecrübe kaydı; üzerine yazılmadı.")
+                    existing.append(no)
+                    break
     return {"created":created,"existing":existing}
