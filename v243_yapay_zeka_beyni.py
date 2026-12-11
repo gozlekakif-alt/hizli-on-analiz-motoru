@@ -1,0 +1,104 @@
+# -*- coding: utf-8 -*-
+"""V243 adaptive multi-expert brain. All features are strictly prior-draw only.
+Performance is measured by chronological walk-forward testing; no guarantee of advantage.
+"""
+from collections import Counter
+from itertools import combinations
+from math import exp
+from ogrenen_beyin_v242 import validate
+
+WINDOWS=(3,6,12,36,72)
+EXPERTS=("short","hour","three_hour","day","long","pair","triple","gap")
+def _normalized(values):
+    lo=min(values.values());hi=max(values.values())
+    return {n:(values[n]-lo)/(hi-lo) if hi>lo else .5 for n in values}
+
+def expert_scores(history):
+    if not history: raise ValueError("At least one past draw required")
+    for d in history:validate(d)
+    last=history[-1]
+    nums=range(1,81)
+    def freq(draws):
+        c=Counter(n for d in draws for n in d["nums"])
+        return {n:c[n]/max(1,len(draws)) for n in nums}
+    hour=last["dt"][:13]
+    same_hour=[d for d in history if d["dt"][:13]==hour]
+    today=[d for d in history if d["day"]==last["day"]]
+    short=freq(history[-3:])
+    hour_score=freq(same_hour[-12:] if same_hour else history[-12:])
+    three=freq(history[-36:])
+    daily=freq(today)
+    long=freq(history[-72:])
+    pair=Counter()
+    triple=Counter()
+    for d in history[-72:]:
+        arr=sorted(d["nums"])
+        pair.update(combinations(arr,2))
+        triple.update(combinations(arr,3))
+    prev=set(last["nums"])
+    pair_score={n:sum(pair[tuple(sorted((n,m)))] for m in prev if m!=n) for n in nums}
+    triple_score={n:sum(triple[tuple(sorted((n,a,b)))] for a,b in combinations(prev-{n},2)) for n in nums}
+    gap={}
+    for n in nums:
+        gap[n]=next((i for i,d in enumerate(reversed(history)) if n in d["nums"]),len(history))
+    return dict(zip(EXPERTS,[_normalized(x) for x in
+        (short,hour_score,three,daily,long,pair_score,triple_score,gap)]))
+
+def learn_weights(history,window=72,min_train=24):
+    """Online exponential-weights update. Each historical expert is graded only
+    after the corresponding actual result becomes known."""
+    weights={name:1.0 for name in EXPERTS}
+    scores={name:0.0 for name in EXPERTS}
+    tested=0
+    start=max(min_train,len(history)-window)
+    for i in range(start,len(history)):
+        e=expert_scores(history[:i])
+        hit=set(history[i]["nums"])
+        for name in EXPERTS:
+            # Compare mean selected-score against mean of all 80 (zero-sum calibration).
+            vals=e[name]
+            ranked=sorted(range(1,81),key=lambda n:(-vals[n],n))[:10]
+            reward=len(hit.intersection(ranked))/10-.25
+            scores[name]+=(reward-scores[name])*.10
+        tested+=1
+    # Small weights for weak models, never zero. This is descriptive adaptation.
+    for name in EXPERTS:weights[name]=exp(max(-3,min(3,6*scores[name])))
+    total=sum(weights.values())
+    return {k:v/total for k,v in weights.items()},scores,tested
+
+def forecast(history):
+    if not history:return None
+    features=expert_scores(history)
+    weights,skill,tested=learn_weights(history)
+    scores={n:sum(weights[k]*features[k][n] for k in EXPERTS) for n in range(1,81)}
+    # Pool positions are computed from prior 72 completed draws.
+    hour=history[-1]["dt"][:13]
+    first=len(history)
+    while first>0 and history[first-1]["dt"][:13]==hour:first-=1
+    prior=history[:first] if first else history
+    freq=Counter(n for d in prior[-72:] for n in d["nums"])
+    order=sorted(range(1,81),key=lambda n:(-freq[n],n))
+    pools=[order[i:i+16] for i in range(0,80,16)]
+    loc={n:i for i,p in enumerate(pools) for n in p}
+    def pick(disfavor=frozenset()):
+        chosen=[];pool_count=Counter()
+        for _ in range(10):
+            choices=[n for n in range(1,81) if n not in chosen and pool_count[loc[n]]<4]
+            n=max(choices,key=lambda n:(scores[n]-.04*pool_count[loc[n]]-(.18 if n in disfavor else 0),-n))
+            chosen.append(n);pool_count[loc[n]]+=1
+        return sorted(chosen)
+    pink=pick()
+    yellow=pick(frozenset(pink))
+    return {"pink":pink,"yellow":yellow,"score":scores,"weights":weights,
+            "skill":skill,"tested":tested,"pools":pools,"loc":loc,"model":"V243"}
+
+def backtest(history,window=60,min_train=24):
+    rows=[]
+    for i in range(max(min_train,len(history)-window),len(history)):
+        pred=forecast(history[:i])
+        if pred is None:continue
+        actual=set(history[i]["nums"])
+        rows.append({"target_no":history[i]["no"],
+                     "pink_hits":len(actual.intersection(pred["pink"])),
+                     "yellow_hits":len(actual.intersection(pred["yellow"]))})
+    return rows
