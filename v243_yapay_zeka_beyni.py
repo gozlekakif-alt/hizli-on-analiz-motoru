@@ -47,7 +47,7 @@ def expert_scores(history):
     from ogrenen_beyin_v242 import experience
     quartile_hits=Counter()
     quartile_trials=Counter()
-    for i in range(max(1,len(history)-36),len(history)):
+    for i in range(max(1,len(history)-12),len(history)):
         e=experience(history[:i],history[i])
         if e is None:continue
         for row in e["records"]:
