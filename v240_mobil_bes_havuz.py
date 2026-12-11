@@ -128,6 +128,27 @@ def live_brain(history):
     st.divider()
     st.subheader("🧠 V242 · Gerçek 20 sayıdan öğrenen kolon motoru")
     st.caption("V241 sekiz stratejisi ile V242 son 3/6/12/36/72 çekiliş ve ikili/üçlü ilişkileri birleştirilir. Sonuç bilinmeden kolon üretilir; başarı garantisi yoktur.")
+    model_choice=st.radio("Kolon motoru",["V243 · Uyarlanabilir yapay zekâ","V242 · Önceki motor"],horizontal=True)
+    if model_choice.startswith("V243"):
+        from v243_yapay_zeka_beyni import forecast as ai_forecast, backtest as ai_backtest
+        result=ai_forecast(history)
+        st.write("**🩷 Pembe:**"," · ".join(f"{n:02d}" for n in result["pink"]))
+        st.write("**💛 Sarı:**"," · ".join(f"{n:02d}" for n in result["yellow"]))
+        st.caption(f"Model: V243 · Önceki {result['tested']} çekiliş üzerinden uyarlama · 8 uzman.")
+        st.dataframe([{"Uzman":k,"Ağırlık":round(v,4),"Geçmiş performans farkı":round(result["skill"][k],4)}
+                      for k,v in result["weights"].items()],hide_index=True,use_container_width=True)
+        if len(history)>=26:
+            trials=ai_backtest(history,window=60)
+            if trials:
+                st.write(f"**V243 geçmişe dönük test ({len(trials)} hedef):** Pembe {sum(x['pink_hits'] for x in trials)/len(trials):.2f}/10 · Sarı {sum(x['yellow_hits'] for x in trials)/len(trials):.2f}/10")
+                st.caption("Bunlar sonradan hesaplanmış simülasyonlardır; önceden oynanmış kupon değildir. Rastgele beklenti 2,50/10.")
+        try:
+            from tahmin_kayit_v241 import sync_journal
+            journal=sync_journal(history,result)
+            st.success(f"V243 hedef {int(history[-1]['no'])+1} için tahmin günlüğü kontrol edildi; {len(journal)} toplam kayıt.")
+        except Exception as exc:
+            st.error(f"V243 tahmini kalıcı kaydedilemedi: {exc}")
+        return
     result=forecast(history)
     pink=result["pink"];yellow=result["yellow"]
     latest=history[-1]
