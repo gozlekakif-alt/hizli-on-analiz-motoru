@@ -55,7 +55,7 @@ def sync_journal(history,prediction):
     latest=history[-1]
     target=int(latest["no"])+1
     if not any(int(x["target_no"])==target for x in journal):
-        journal.append({"model":"V241","source_no":int(latest["no"]),
+        journal.append({"model":prediction.get("model","V241"),"source_no":int(latest["no"]),
                         "source_dt":latest["dt"],"target_no":target,
                         "created_utc":datetime.now(timezone.utc).isoformat(),
                         "pink":prediction["pink"],"yellow":prediction["yellow"],
