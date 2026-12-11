@@ -109,19 +109,20 @@ def experience(before, actual):
     # For each of 80 candidates, retain an exact observed trajectory across
     # available history, with the pool location that applied at that draw.
     # Historical observations are never treated as forecasts.
-    trajectory={}
+    trajectory={n:[] for n in range(1,81)}
     recent=before[-72:]
-    for n in range(1,81):
-        observed=[]
-        for j,d in enumerate(recent):
-            earlier=before[:len(before)-len(recent)+j]
-            old_pools=frozen_pools(earlier,d["dt"])
-            old_loc=next(((pi+1, pos+1) for pi,p in enumerate(old_pools)
-                          for pos,x in enumerate(p) if x==n),None)
-            observed.append({"no":d["no"],"drawn":n in d["nums"],
-                             "pool":old_loc[0] if old_loc else None,
-                             "position":old_loc[1] if old_loc else None})
-        trajectory[n]=observed
+    offset=len(before)-len(recent)
+    # Compute each historical pool layout once, then record all 80 numbers.
+    for j,d in enumerate(recent):
+        old_pools=frozen_pools(before[:offset+j],d["dt"])
+        old_loc={x:(pi+1,pos+1) for pi,p in enumerate(old_pools)
+                 for pos,x in enumerate(p)}
+        drawn=set(d["nums"])
+        for n in range(1,81):
+            loc=old_loc.get(n)
+            trajectory[n].append({"no":d["no"],"drawn":n in drawn,
+                                  "pool":loc[0] if loc else None,
+                                  "position":loc[1] if loc else None})
     # Exact transitions for the current frozen 5x16 coordinate system.
     position_transition={
         "previous":previous_signature,
