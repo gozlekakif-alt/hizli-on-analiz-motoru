@@ -52,6 +52,11 @@ st.subheader("Yeni çekiliş ekleme")
 st.caption("İki bölümden birine Milli Piyango metnini aynen yapıştır. 'Detaylar' satırları otomatik temizlenir.")
 if "added_draw_lines" not in st.session_state:
     st.session_state.added_draw_lines={}
+# Clear the relevant input before widgets are created on the next rerun.
+if st.session_state.pop("_clear_single_after_save",False):
+    st.session_state["single_input"]=""
+if st.session_state.pop("_clear_bulk_after_save",False):
+    st.session_state["bulk_input"]=""
 tab_one,tab_twelve=st.tabs(["Tek çekiliş yükle","12 çekiliş / toplu yükle"])
 with tab_one:
     single_text=st.text_area("Tek çekilişi yapıştır",height=210,key="single_input",
@@ -73,9 +78,13 @@ if single_add or bulk_add:
         try:
             raw=save_draws({line.split(";")[0]:line for line in parsed})
             st.session_state.added_draw_lines={}
-            st.success(f"{len(parsed)} çekiliş GitHub veri.txt dosyasına kalıcı kaydedildi.")
+            st.session_state["_save_notice"]=f"{len(parsed)} çekiliş GitHub'a kalıcı kaydedildi."
+            st.session_state["_clear_single_after_save" if single_add else "_clear_bulk_after_save"]=True
+            st.rerun()
         except Exception as exc:
             st.error(f"GitHub kaydı yapılamadı: {exc}")
+if st.session_state.pop("_save_notice",None):
+    st.success("Çekilişler GitHub'a kaydedildi. Giriş kutusu temizlendi; yeni kayıt yapıştırabilirsin.")
 if st.session_state.added_draw_lines:
     st.warning(f"GitHub kaydı bekleyen, bu oturumda eklenen: {len(st.session_state.added_draw_lines)} çekiliş. Uygulama yenilenirse kayıtlar kaybolabilir; birleşik TXT'yi indir.")
     if st.button("Bu oturumdaki ek kayıtları temizle"):
