@@ -1954,6 +1954,49 @@
       28,
       58
     ],
+    "status": "scored",
+    "pink_hits": 1,
+    "yellow_hits": 3,
+    "pink_hit_numbers": [
+      19
+    ],
+    "yellow_hit_numbers": [
+      4,
+      20,
+      25
+    ],
+    "result_dt": "2026-12-11T15:27"
+  },
+  {
+    "model": "V241",
+    "source_no": 74763,
+    "source_dt": "2026-12-11T15:27",
+    "target_no": 74764,
+    "created_utc": "2026-12-11T12:45:18.044971+00:00",
+    "pink": [
+      1,
+      2,
+      3,
+      5,
+      8,
+      9,
+      13,
+      18,
+      19,
+      20
+    ],
+    "yellow": [
+      4,
+      15,
+      17,
+      27,
+      28,
+      33,
+      38,
+      42,
+      49,
+      57
+    ],
     "status": "pending"
   }
 ]
