@@ -104,13 +104,13 @@ if bad:st.warning(f"Hatali satir sayisi: {len(bad)}")
 st.metric("Yeni arşivde kayıtlı çekiliş",len(draws))
 
 def live_brain(history):
-    """V241: expert-weight learning; strictly past-only predictions."""
-    from ogrenen_beyin_v241 import forecast, backtest, EXPERTS
+    """V242: experience-informed coupons; strictly past-only predictions."""
+    from v242_kolon_motoru import forecast, backtest, EXPERTS
     if not history:
         return
     st.divider()
-    st.subheader("🧠 V241 · Kendi seçim yöntemini öğrenen beyin")
-    st.caption("Sekiz strateji geçmişte sınanır; ağırlıklar her yeni sonuçla yeniden hesaplanır. Bu, rastgele çekilişleri öngörebildiği anlamına gelmez.")
+    st.subheader("🧠 V242 · Gerçek 20 sayıdan öğrenen kolon motoru")
+    st.caption("V241 sekiz stratejisi ile V242 son 3/6/12/36/72 çekiliş ve ikili/üçlü ilişkileri birleştirilir. Sonuç bilinmeden kolon üretilir; başarı garantisi yoktur.")
     result=forecast(history)
     pink=result["pink"];yellow=result["yellow"]
     latest=history[-1]
@@ -154,7 +154,7 @@ def live_brain(history):
                 for n in numbers
             )
             st.markdown(html,unsafe_allow_html=True)
-        st.caption("Bu geçmiş kolonlar yeni V241 algoritmasıyla yeniden hesaplanmıştır; çekilişten önce kaydedilmiş gerçek kuponlar olarak sunulmaz.")
+        st.caption("Bu geçmiş kolonlar yeni V242 algoritmasıyla yeniden hesaplanmıştır; çekilişten önce kaydedilmiş gerçek kuponlar olarak sunulmaz.")
     if len(history)>=15:
         tests=backtest(history,60)
         if tests:
