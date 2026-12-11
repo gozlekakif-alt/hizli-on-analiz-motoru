@@ -118,12 +118,21 @@ def forecast(history):
             "skill":skill,"tested":tested,"pools":pools,"loc":loc,"model":"V243"}
 
 def backtest(history,window=60,min_train=24):
+    """Chronological replay. min_train=1 tests every predictable draw from #2.
+    Results are retrospective simulations, NEVER pre-registered coupons.
+    """
     rows=[]
-    for i in range(max(min_train,len(history)-window),len(history)):
+    for i in range(max(1,min_train,len(history)-window),len(history)):
         pred=forecast(history[:i])
         if pred is None:continue
         actual=set(history[i]["nums"])
-        rows.append({"target_no":history[i]["no"],
-                     "pink_hits":len(actual.intersection(pred["pink"])),
-                     "yellow_hits":len(actual.intersection(pred["yellow"]))})
+        pink_hits=sorted(actual.intersection(pred["pink"]))
+        yellow_hits=sorted(actual.intersection(pred["yellow"]))
+        rows.append({"target_no":history[i]["no"],"target_dt":history[i]["dt"],
+                     "training_draws":i,"model":pred["model"],
+                     "pink":pred["pink"],"yellow":pred["yellow"],
+                     "actual":sorted(actual),"pink_hit_numbers":pink_hits,
+                     "yellow_hit_numbers":yellow_hits,
+                     "pink_hits":len(pink_hits),"yellow_hits":len(yellow_hits),
+                     "type":"RETROSPECTIVE_WALK_FORWARD"})
     return rows
