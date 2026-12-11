@@ -77,12 +77,20 @@ if single_add or bulk_add:
         for line in parsed:old[line.split(";")[0]]=line
         try:
             raw=save_draws({line.split(";")[0]:line for line in parsed})
+            from v242_kalici_tecrube import save_experiences
+            saved_draws,saved_bad=read_draws(raw)
+            if saved_bad:
+                raise ValueError(f"Arşivde {len(saved_bad)} hatalı satır var.")
+            targets=[int(line.split(";")[0]) for line in parsed]
+            result=save_experiences(saved_draws,targets)
+            st.session_state["_memory_notice"]=(len(result["created"]),len(result["existing"]))
             st.session_state.added_draw_lines={}
             st.session_state["_save_notice"]=f"{len(parsed)} çekiliş GitHub'a kalıcı kaydedildi."
             st.session_state["_clear_single_after_save" if single_add else "_clear_bulk_after_save"]=True
             st.rerun()
         except Exception as exc:
-            st.error(f"GitHub kaydı yapılamadı: {exc}")
+            st.error(f"Çekiliş arşivi veya V242 tecrübe kaydı tamamlanamadı: {exc}")
+            st.warning("Çekiliş arşive yazılmış olabilir. Eksik tecrübeleri tamamla düğmesiyle yeniden dene.")
 if st.session_state.pop("_save_notice",None):
     st.success("Çekilişler GitHub'a kaydedildi. Giriş kutusu temizlendi; yeni kayıt yapıştırabilirsin.")
 if st.session_state.added_draw_lines:
@@ -101,6 +109,15 @@ if st.session_state.added_draw_lines:
         "veri_guncel.txt",mime="text/plain")
 
 if bad:st.warning(f"Hatali satir sayisi: {len(bad)}")
+if st.session_state.pop("_memory_notice",None) is not None:
+    st.success("V242: Her çekilişin 80 sayı, 190 ikili ve 1140 üçlü tecrübesi ayrı GitHub dosyasına kaydedildi.")
+if draws and st.button("Son 12 çekilişin eksik V242 hafıza kayıtlarını tamamla"):
+    try:
+        from v242_kalici_tecrube import save_experiences
+        result=save_experiences(draws,[int(d["no"]) for d in draws[-12:] if d!=draws[0]])
+        st.success(f"V242 hafıza: {len(result['created'])} yeni, {len(result['existing'])} zaten kayıtlı.")
+    except Exception as exc:
+        st.error(f"V242 hafıza tamamlama başarısız: {exc}")
 st.metric("Yeni arşivde kayıtlı çekiliş",len(draws))
 
 def live_brain(history):
