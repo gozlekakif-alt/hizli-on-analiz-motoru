@@ -52,6 +52,17 @@ def experience(before, actual):
     if pre is None:
         return None
     hit = set(actual["nums"])
+    target_hour = actual["dt"][:13]
+    first_in_hour = next((i for i, d in enumerate(before)
+                          if d["dt"][:13] == target_hour), len(before))
+    baseline = before[:first_in_hour][-72:]
+    freq = Counter(n for d in baseline for n in d["nums"])
+    ordered = sorted(range(1,81), key=lambda n:(-freq[n],n))
+    pools = [ordered[k:k+16] for k in range(0,80,16)]
+    pre["pools"] = pools
+    pre["loc"] = {n:(i+1,j+1) for i,p in enumerate(pools) for j,n in enumerate(p)}
+    pre["counts"]["day"] = Counter(n for d in before if d["day"] == actual["day"]
+                                    for n in d["nums"])
     pool_counts = [sum(n in hit for n in p) for p in pre["pools"]]
     pair_counts = Counter(tuple(sorted(p)) for p in combinations(hit, 2))
     triple_counts = Counter(tuple(sorted(p)) for p in combinations(hit, 3))
