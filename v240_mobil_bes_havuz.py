@@ -8,7 +8,8 @@ from v11_arastirma import read_draws
 from github_kalici_kayit import read_remote, save_draws
 
 st.set_page_config(page_title="V240 Bes Havuz",layout="wide",initial_sidebar_state="collapsed")
-st.title("V240 | 5 x 16 havuz - yan yana")
+st.title("V243 TEST | 5 x 16 havuz")
+st.info("Test dalı: kayıtlar yalnızca test dalına gider. Bu pano para yatırmadan ölçüm içindir.")
 st.caption("H1 cok sicak → H5 cok soguk. Her havuz 4x4. G: gun icinde; 72C: son 72 cekilis. Her iki sayac ekrandaki sonucu icerir.")
 up=st.file_uploader("Yeni veri TXT yukle (istege bagli)",type=["txt"])
 p=Path(__file__).with_name("veri.txt")
@@ -120,6 +121,58 @@ if draws and st.button("Son 12 çekilişin eksik V242 hafıza kayıtlarını tam
         st.error(f"V242 hafıza tamamlama başarısız: {exc}")
 st.metric("Yeni arşivde kayıtlı çekiliş",len(draws))
 
+def test_journal_panel(history, prediction):
+    from datetime import timezone
+    from tahmin_kayit_v241 import journal_label, live_scored, next_draw_time, sync_journal
+    journal = sync_journal(history, prediction)
+    model = prediction.get("model", "V241")
+    latest = history[-1]
+    target = int(latest["no"]) + 1
+    deadline = next_draw_time(latest)
+    active = next((e for e in journal if e["target_no"] == target), None)
+    now = datetime.now(timezone.utc)
+    if active:
+        st.caption(f"Hedef {target}: {journal_label(active, now)}")
+        if active.get("model") == model:
+            for key, label in (("pink", "🩷 Pembe"), ("yellow", "💛 Sarı"), ("random", "Rastgele")):
+                st.write(f"**{label}:** " + " · ".join(f"{n:02d}" for n in active[key]))
+        else:
+            st.caption(f"Bu hedef daha önce {active.get('model')} ile kilitlenmiş. Üzerine yazılmaz.")
+    elif deadline is None or now >= deadline:
+        st.warning(f"Hedef {target}: SONUÇ EKSİK. Çekiliş saati geçtiyse yeni kolon kilitlenmez.")
+    else:
+        st.warning(f"Hedef {target}: doğrulanmış kayıt yok.")
+    scored = live_scored(journal, model)
+    st.write(f"**Canlı test: {len(scored)} puanlı, doğrulanmış kayıt.** Rastgele beklenen: 2,50/10.")
+    if scored:
+        means = [sum(e[f"{key}_hits"] for e in scored) / len(scored) for key in ("pink","yellow","random")]
+        st.write(f"Pembe {means[0]:.2f}/10 · Sarı {means[1]:.2f}/10 · Rastgele {means[2]:.2f}/10")
+    if scored:
+        from collections import Counter
+        usable = [e for e in scored if "selection_context" in e]
+        details = []
+        for color, label in (("pink", "Pembe"), ("yellow", "Sarı")):
+            hits = Counter(x["band"] for e in usable for x in e.get(f"{color}_hit_features", []))
+            selected = Counter(e["selection_context"][str(n)]["band"] for e in usable for n in e[color])
+            for band in range(1, 9):
+                details.append({"Kolon":label, "Bant":f"{10*band-9}–{10*band}",
+                                "Seçim":selected[band], "İsabet":hits[band]})
+        with st.expander("Pembe ve sarı isabet hafızası"):
+            st.caption("Yalnız doğrulanmış testler. İsabet sayısı, o banttan kaç sayı seçildiğiyle birlikte gösterilir.")
+            st.dataframe(details,hide_index=True,use_container_width=True)
+            recent = usable[-1] if usable else None
+            if recent:
+                st.caption(f"Son doğrulanmış hedef: {recent['target_no']}. Özellikler çekiliş öncesinden.")
+                st.dataframe([dict(x, kolon=label) for key,label in (("pink","Pembe"),("yellow","Sarı"))
+                              for x in recent.get(f"{key}_hit_features",[])],hide_index=True,use_container_width=True)
+    if journal:
+        with st.expander("Test günlüğü"):
+            st.dataframe([{"Hedef":e["target_no"], "Model":e["model"], "Durum":journal_label(e, now),
+                           "Pembe":e.get("pink_hits"), "Sarı":e.get("yellow_hits"),
+                           "Rastgele":e.get("random_hits")} for e in reversed(journal[-50:])],
+                         hide_index=True, use_container_width=True)
+
+
 def live_brain(history):
     """V242: experience-informed coupons; strictly past-only predictions."""
     from v242_kolon_motoru import forecast, backtest, EXPERTS
@@ -132,8 +185,6 @@ def live_brain(history):
     if model_choice.startswith("V243"):
         from v243_yapay_zeka_beyni import forecast as ai_forecast, backtest as ai_backtest
         result=ai_forecast(history)
-        st.write("**🩷 Pembe:**"," · ".join(f"{n:02d}" for n in result["pink"]))
-        st.write("**💛 Sarı:**"," · ".join(f"{n:02d}" for n in result["yellow"]))
         st.caption(f"Model: V243 · Önceki {result['tested']} çekiliş üzerinden uyarlama · 8 uzman.")
         st.dataframe([{"Uzman":k,"Ağırlık":round(v,4),"Geçmiş performans farkı":round(result["skill"][k],4)}
                       for k,v in result["weights"].items()],hide_index=True,use_container_width=True)
@@ -155,9 +206,7 @@ def live_brain(history):
                         pd.DataFrame(all_trials).to_csv(index=False).encode("utf-8-sig"),
                         "v243_tam_kronolojik_test.csv",mime="text/csv")
         try:
-            from tahmin_kayit_v241 import sync_journal
-            journal=sync_journal(history,result)
-            st.success(f"V243 hedef {int(history[-1]['no'])+1} için tahmin günlüğü kontrol edildi; {len(journal)} toplam kayıt.")
+            test_journal_panel(history, result)
         except Exception as exc:
             st.error(f"V243 tahmini kalıcı kaydedilemedi: {exc}")
         return
@@ -166,30 +215,14 @@ def live_brain(history):
     latest=history[-1]
     # Persist the next forecast BEFORE its result exists; never fabricate historical logs.
     try:
-        from tahmin_kayit_v241 import sync_journal
-        journal=sync_journal(history,result)
-        scored=[e for e in journal if e.get("status")=="scored"]
-        pending=[e for e in journal if e.get("status")=="pending"]
-        st.success(f"Kalıcı tahmin günlüğü: {len(scored)} gerçek sonuçla puanlandı · {len(pending)} bekliyor.")
-        if pending:
-            e=pending[-1]
-            st.caption(f"Çekiliş {e['target_no']} için iki kolon GitHub'a sonuçtan önce kaydedildi.")
-        if scored:
-            recent=scored[-30:]
-            avgp=sum(e["pink_hits"] for e in recent)/len(recent)
-            avgy=sum(e["yellow_hits"] for e in recent)/len(recent)
-            st.write(f"**Gerçekten önceden kaydedilmiş son {len(recent)} tahmin:** Pembe {avgp:.2f}/10 · Sarı {avgy:.2f}/10")
-            with st.expander("Kalıcı gerçek tahmin sonuçları"):
-                st.dataframe([{"Hedef çekiliş":e["target_no"],"Pembe":e["pink_hits"],
-                               "Sarı":e["yellow_hits"],"Tahmin kaydı (UTC)":e["created_utc"]}
-                              for e in reversed(scored[-50:])],hide_index=True,use_container_width=True)
+        test_journal_panel(history, result)
     except Exception as exc:
         st.error(f"Kalıcı tahmin günlüğü kaydedilemedi: {exc}")
         st.caption("Bu durumda ekrandaki tahmin kalıcı olarak kayıt altına alınmış sayılmaz.")
     st.write("**Son kayıt:**",latest["no"],latest["dt"]," · **Veri:**",len(history),"çekiliş")
     st.write("**Pembe havuz dağılımı:**"," · ".join(f"H{i+1}: {result['quota'][i]}" for i in range(5)))
-    st.markdown("**🩷 Pembe:** "+" · ".join(f"{n:02d}" for n in pink))
-    st.markdown("**💛 Sarı:** "+" · ".join(f"{n:02d}" for n in yellow))
+    st.markdown("**🩷 Pembe (hesaplanan, kayıt değil):** "+" · ".join(f"{n:02d}" for n in pink))
+    st.markdown("**💛 Sarı (hesaplanan, kayıt değil):** "+" · ".join(f"{n:02d}" for n in yellow))
     st.caption(f"İki kolonun ortak sayısı: {len(set(pink)&set(yellow))}/10 · İki farklı strateji.")
     if len(history)>1:
         previous=forecast(history[:-1])
@@ -275,8 +308,8 @@ for idx in (j-1,j):
 # Only truly pre-saved coupons are shown as actual predictions.
 saved_coupons={}
 try:
-    from tahmin_kayit_v241 import read_journal
-    entries,_=read_journal()
+    from tahmin_kayit_v241 import read_display_journal
+    entries=read_display_journal()
     for e in entries:
         if e.get("status")=="scored":
             saved_coupons[int(e["target_no"])]=e
@@ -295,8 +328,18 @@ for idx in (j-1,j):
                                       simulated=True)
         except Exception as exc:
             st.warning(f"{target} için geçmiş simülasyon hesaplanamadı: {exc}")
-st.caption("Çerçeveler her çekilişte gösterilir. Önceden kaydedilmemiş kolonlar 'GERİYE DÖNÜK TEST' olarak işaretlenir; gerçek önceden yapılmış tahmin sayılmaz.")
+st.caption("Çerçeveler her çekilişte gösterilir. Kilit zamanı doğrulanmayan veya yeniden üretilen kolonlar canlı başarıya dahil edilmez; gerçek önceden yapılmış tahmin sayılmaz.")
 names=["Cok sicak","Sicak","Ilik","Soguk","Cok soguk"]
+from tahmin_kayit_v241 import real_transition
+transition = real_transition(draws[j-1], draws[j])
+if transition is None:
+    st.caption("İki sonuç ardışık doğrulanmadığı için geçiş özeti yok.")
+else:
+    st.caption(f"Gerçek 20 sayı · {draws[j-1]['no']} → {draws[j]['no']} · "
+               f"{len(transition['retained'])} tekrar, {len(transition['arrived'])} yeni.")
+    with st.expander("Gerçek 20 sayı: kalan, çıkan ve yeni gelen"):
+        for key, label in (("retained","Kalan"),("departed","Çıkan"),("arrived","Yeni gelen")):
+            st.write(f"**{label}:** " + " · ".join(f"{n:02d}" for n in transition[key]))
 def render(idx,other):
     d=draws[idx];actual=set(d["nums"]);otheractual=set(draws[other]["nums"])
     pools,loc=pools_by_index[idx];otherloc=pools_by_index[other][1]
@@ -306,7 +349,8 @@ def render(idx,other):
     yellow=set(saved.get("yellow",[])) if saved else set()
     out=[f'<div class="panel"><h3>{d["no"]} · {d["dt"][11:16]}</h3><p class="date">{d["day"]}</p>']
     if saved:
-        kind="GERİYE DÖNÜK TEST" if saved.get("simulated") else "ÖNCEDEN KAYITLI"
+        from tahmin_kayit_v241 import journal_label
+        kind="GERİYE DÖNÜK TEST" if saved.get("simulated") else journal_label(saved)
         out.append(f'<p class="scores">{kind} · 🩷 Pembe {len(pink & actual)}/10 · 💛 Sarı {len(yellow & actual)}/10</p>')
     else:
         out.append('<p class="scores">Kolon verisi bulunamadı.</p>')

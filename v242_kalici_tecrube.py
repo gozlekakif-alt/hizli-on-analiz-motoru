@@ -4,18 +4,24 @@ One JSON document per real draw, never retroactively treated as a prediction.
 """
 import base64
 import json
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 import streamlit as st
 from ogrenen_beyin_v242 import experience, validate
 
+from v243_test_config import TEST_BRANCH
+from tahmin_kayit_v241 import real_transition
+
 REPO="gozlekakif-alt/hizli-on-analiz-motoru"
-ROOT="v243_tecrube"
+ROOT="v243_tecrube_test"
 def _api(path, payload=None):
     token=st.secrets.get("GITHUB_TOKEN","")
     if not token:
         raise RuntimeError("GITHUB_TOKEN bulunamadı; tecrübe kaydı yapılamadı.")
     url=f"https://api.github.com/repos/{REPO}/contents/{path}"
+    if payload is None:
+        url += "?" + urlencode({"ref": TEST_BRANCH})
     headers={"Authorization":f"Bearer {token}","Accept":"application/vnd.github+json",
              "User-Agent":"hizli-on-v242","X-GitHub-Api-Version":"2022-11-28"}
     data=json.dumps(payload,ensure_ascii=False).encode("utf-8") if payload else None
@@ -53,7 +59,10 @@ def save_experiences(draws, target_numbers):
         path=f"{ROOT}/{d['day']}/{no}.json"
         e=experience(ordered[:i],d)
         # Include source data, explicit analysis version, all 80 candidate records.
-        e["schema"]="v243-experience-2"
+        e["schema"]="v243-experience-test-1"
+        if real_transition(ordered[i-1], d) is None:
+            e["transition"] = None
+            e["overlap_previous"] = None
         e["draw_no"]=no
         e["draw_dt"]=d["dt"]
         e["observed_numbers"]=sorted(d["nums"])
@@ -67,7 +76,7 @@ def save_experiences(draws, target_numbers):
             continue
         payload={"message":f"V243 frekans ve ilişki tecrübesi {no}",
                  "content":base64.b64encode(content.encode("utf-8")).decode("ascii"),
-                 "branch":"main"}
+                 "branch":TEST_BRANCH}
         _api(path,payload)
         created.append(no)
     return {"created":created,"existing":existing}
