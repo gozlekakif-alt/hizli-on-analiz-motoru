@@ -17,8 +17,8 @@ elif st.secrets.get("GITHUB_TOKEN", ""):
     try: raw,_=read_remote()
     except Exception as exc:
         st.error(f"GitHub verisi okunamadı: {exc}");st.stop()
-elif p.exists(): raw=p.read_text(encoding="utf-8-sig")
-else: st.error("veri.txt bulunamadi");st.stop()
+else: raw=""
+
 
 import re
 from datetime import datetime
@@ -92,7 +92,24 @@ if st.session_state.added_draw_lines:
         "veri_guncel.txt",mime="text/plain")
 
 if bad:st.warning(f"Hatali satir sayisi: {len(bad)}")
-if len(draws)<74:st.error("En az 74 cekilis gerekli.");st.stop()
+st.metric("Yeni arşivde kayıtlı çekiliş",len(draws))
+if len(draws)<74:
+    st.info(f"Yeni arşiv sıfırdan başladı. 5×16 havuzların tam karşılaştırması için {74-len(draws)} çekiliş daha gerekli. Günlük ve 72Ç sayaçları mevcut kayıtlar üzerinden aşağıdadır.")
+    from collections import Counter as _Counter
+    from datetime import datetime as _dt
+    if draws:
+        latest=draws[-1]
+        daily=_Counter(n for d in draws if d["day"]==latest["day"] for n in d["nums"])
+        recent=_Counter(n for d in draws[-72:] for n in d["nums"])
+        st.write("**Son çekiliş:**",latest["no"],latest["dt"])
+        st.caption("Sayı altında G/72Ç. 72 çekiliş tamamlanana kadar 72Ç mevcut çekilişler üzerinden hesaplanır.")
+        for start in range(1,81,16):
+            st.write(f"**Geçici grup {1+(start-1)//16}**")
+            rows=[]
+            for offset in range(0,16,4):
+                rows.append("  |  ".join(f"{n:02d}  {daily[n]}/{recent[n]}" for n in range(start+offset,start+offset+4)))
+            st.code("\\n".join(rows))
+    st.stop()
 def before(i):
     freq=Counter(n for d in draws[i-72:i] for n in d["nums"])
     rank=sorted(range(1,81),key=lambda n:(-freq[n],n))
