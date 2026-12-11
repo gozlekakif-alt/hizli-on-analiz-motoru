@@ -5,6 +5,7 @@ from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 from v11_arastirma import read_draws
+from github_kalici_kayit import read_remote, save_draws
 
 st.set_page_config(page_title="V240 Bes Havuz",layout="wide",initial_sidebar_state="collapsed")
 st.title("V240 | 5 x 16 havuz - yan yana")
@@ -12,6 +13,10 @@ st.caption("H1 cok sicak → H5 cok soguk. Her havuz 4x4. G: gun icinde; 72C: so
 up=st.file_uploader("Yeni veri TXT yukle (istege bagli)",type=["txt"])
 p=Path(__file__).with_name("veri.txt")
 if up: raw=up.getvalue().decode("utf-8-sig")
+elif st.secrets.get("GITHUB_TOKEN", ""):
+    try: raw,_=read_remote()
+    except Exception as exc:
+        st.error(f"GitHub verisi okunamadı: {exc}");st.stop()
 elif p.exists(): raw=p.read_text(encoding="utf-8-sig")
 else: st.error("veri.txt bulunamadi");st.stop()
 
@@ -65,9 +70,14 @@ if single_add or bulk_add:
     else:
         old=st.session_state.added_draw_lines
         for line in parsed:old[line.split(";")[0]]=line
-        st.success(f"{len(parsed)} çekiliş eklendi. Toplam ek kayıt: {len(old)}")
+        try:
+            raw=save_draws({line.split(";")[0]:line for line in parsed})
+            st.session_state.added_draw_lines={}
+            st.success(f"{len(parsed)} çekiliş GitHub veri.txt dosyasına kalıcı kaydedildi.")
+        except Exception as exc:
+            st.error(f"GitHub kaydı yapılamadı: {exc}")
 if st.session_state.added_draw_lines:
-    st.info(f"Bu oturumda eklenen: {len(st.session_state.added_draw_lines)} çekiliş. Uygulama yenilenirse kayıtlar kaybolabilir; birleşik TXT'yi indir.")
+    st.warning(f"GitHub kaydı bekleyen, bu oturumda eklenen: {len(st.session_state.added_draw_lines)} çekiliş. Uygulama yenilenirse kayıtlar kaybolabilir; birleşik TXT'yi indir.")
     if st.button("Bu oturumdaki ek kayıtları temizle"):
         st.session_state.added_draw_lines={}
         st.rerun()
@@ -121,7 +131,7 @@ def render(idx,other):
             if repeated:cls+=" repeat"
             elif moved:cls+=" moved"
             out.append(f'<div class="cell{cls}"><strong>{n:02d}<span class="arrow">{arrow}</span></strong>'
-                       f'<small>G:{g[n]} / 72Ç:{f[n]}</small></div>')
+                       f'<small>{g[n]}/{f[n]}</small></div>')
         out.append("</div></section>")
     out.append("</div>")
     return "".join(out)
