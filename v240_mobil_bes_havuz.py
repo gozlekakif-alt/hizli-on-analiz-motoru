@@ -282,7 +282,20 @@ try:
             saved_coupons[int(e["target_no"])]=e
 except Exception as exc:
     st.warning(f"Kaydedilmiş kolonlar okunamadı: {exc}")
-st.caption("Havuz çerçeveleri yalnızca çekilişten ÖNCE kaydedilmiş kolonları gösterir; geçmişe dönük üretilen kuponlar gerçek tahmin sayılmaz.")
+# For missing journal entries, reconstruct a clearly labelled historical simulation.
+# Never present these as predictions saved before the actual draw.
+from v243_yapay_zeka_beyni import forecast as historical_forecast
+for idx in (j-1,j):
+    target=int(draws[idx]["no"])
+    if target not in saved_coupons and idx>=1:
+        try:
+            reconstructed=historical_forecast(draws[:idx])
+            saved_coupons[target]=dict(pink=reconstructed["pink"],
+                                      yellow=reconstructed["yellow"],
+                                      simulated=True)
+        except Exception as exc:
+            st.warning(f"{target} için geçmiş simülasyon hesaplanamadı: {exc}")
+st.caption("Çerçeveler her çekilişte gösterilir. Önceden kaydedilmemiş kolonlar 'GERİYE DÖNÜK TEST' olarak işaretlenir; gerçek önceden yapılmış tahmin sayılmaz.")
 names=["Cok sicak","Sicak","Ilik","Soguk","Cok soguk"]
 def render(idx,other):
     d=draws[idx];actual=set(d["nums"]);otheractual=set(draws[other]["nums"])
@@ -293,9 +306,10 @@ def render(idx,other):
     yellow=set(saved.get("yellow",[])) if saved else set()
     out=[f'<div class="panel"><h3>{d["no"]} · {d["dt"][11:16]}</h3><p class="date">{d["day"]}</p>']
     if saved:
-        out.append(f'<p class="scores">🩷 Pembe {len(pink & actual)}/10 · 💛 Sarı {len(yellow & actual)}/10</p>')
+        kind="GERİYE DÖNÜK TEST" if saved.get("simulated") else "ÖNCEDEN KAYITLI"
+        out.append(f'<p class="scores">{kind} · 🩷 Pembe {len(pink & actual)}/10 · 💛 Sarı {len(yellow & actual)}/10</p>')
     else:
-        out.append('<p class="scores">Bu çekiliş için önceden kaydedilmiş kolon yok.</p>')
+        out.append('<p class="scores">Kolon verisi bulunamadı.</p>')
     for h,pool in enumerate(pools):
         hits=len(actual.intersection(pool))
         out.append(f'<section><div class="head"><b>H{h+1} · {names[h]}</b><span>{hits}/20</span></div><div class="cells">')
