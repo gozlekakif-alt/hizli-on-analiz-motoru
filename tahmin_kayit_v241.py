@@ -59,6 +59,9 @@ def sync_journal(history,prediction):
                         "source_dt":latest["dt"],"target_no":target,
                         "created_utc":datetime.now(timezone.utc).isoformat(),
                         "pink":prediction["pink"],"yellow":prediction["yellow"],
+                        "model_weights":{k:round(float(v),8) for k,v in prediction.get("weights",{}).items()} if isinstance(prediction.get("weights"),dict) else {},
+                        "model_skill":{k:round(float(v),8) for k,v in prediction.get("skill",{}).items()} if isinstance(prediction.get("skill"),dict) else {},
+                        "training_targets":int(prediction.get("tested",0)),
                         "status":"pending"})
         changed=True
     if changed:
