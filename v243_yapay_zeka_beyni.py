@@ -72,10 +72,14 @@ def forecast(history):
     weights,skill,tested=learn_weights(history)
     scores={n:sum(weights[k]*features[k][n] for k in EXPERTS) for n in range(1,81)}
     # Pool positions are computed from prior 72 completed draws.
-    hour=history[-1]["dt"][:13]
+    # Forecast for the NEXT draw: remain in hour unless the last slot is :57.
+    # A :57 draw closes the hour; new pools use all completed 72 draws.
+    last_dt=history[-1]["dt"]
+    same_hour=not last_dt.endswith(":57")
+    hour=last_dt[:13] if same_hour else ""
     first=len(history)
     while first>0 and history[first-1]["dt"][:13]==hour:first-=1
-    prior=history[:first] if first else history
+    prior=history[:first]
     freq=Counter(n for d in prior[-72:] for n in d["nums"])
     order=sorted(range(1,81),key=lambda n:(-freq[n],n))
     pools=[order[i:i+16] for i in range(0,80,16)]
