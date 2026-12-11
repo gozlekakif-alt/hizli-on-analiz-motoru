@@ -8,10 +8,58 @@ from math import exp
 from ogrenen_beyin_v242 import validate
 
 WINDOWS=(3,6,12,36,72)
-EXPERTS=("short","hour","three_hour","day","long","pair","triple","gap","frequency_context")
+EXPERTS=("short","hour","three_hour","day","long","pair","triple","gap","frequency_context","position_transition")
 def _normalized(values):
     lo=min(values.values());hi=max(values.values())
     return {n:(values[n]-lo)/(hi-lo) if hi>lo else .5 for n in values}
+
+def position_transition_scores(history, window=72):
+    """Learn previous-draw -> next-draw exact 5x16 position transitions.
+    Each historical target uses pools built from draws BEFORE its hour.
+    Forecast location uses only completed history; Laplace smoothing prevents
+    rare position coincidences from dominating.
+    """
+    if not history:
+        return {n:.25 for n in range(1,81)}
+    from ogrenen_beyin_v242 import frozen_pools
+    last=history[-1]
+    next_hour=last["dt"][:13] if not last["dt"].endswith(":57") else ""
+    target_pools=frozen_pools(history, next_hour or "NEXT_HOUR")
+    current_loc={n:(i,j) for i,p in enumerate(target_pools) for j,n in enumerate(p)}
+    prev_set=set(last["nums"])
+    # Exact position signatures of the previous real 20, expressed in
+    # the target's pool coordinates, including transitions across hours.
+    prev_positions={current_loc[n] for n in prev_set}
+    hit=Counter(); trials=Counter()
+    repeat_hits=Counter();repeat_trials=Counter()
+    start=max(1,len(history)-window)
+    for i in range(start,len(history)):
+        before=history[:i]
+        actual=history[i]
+        pools=frozen_pools(before,actual["dt"])
+        loc={n:(pi,pos) for pi,p in enumerate(pools) for pos,n in enumerate(p)}
+        prev=set(before[-1]["nums"])
+        actual_set=set(actual["nums"])
+        prev_signature={loc[n] for n in prev}
+        # Exact 5x16 position co-occurrence between consecutive draws.
+        for n in range(1,81):
+            key=(loc[n],n in prev)
+            trials[key]+=1
+            hit[key]+=n in actual_set
+        # Learn historical conditional transitions from occupied prior
+        # positions to target positions, with all 80 candidate outcomes.
+        for pos in prev_signature:
+            repeat_trials[pos]+=1
+            for n in actual_set:
+                repeat_hits[(pos,loc[n])]+=1
+    scores={}
+    for n in range(1,81):
+        loc=current_loc[n]
+        base=(hit[(loc,n in prev_set)]+5)/(trials[(loc,n in prev_set)]+20)
+        conditional=sum((repeat_hits[(p,loc)]+5)/(repeat_trials[p]+20)
+                        for p in prev_positions)/max(1,len(prev_positions))
+        scores[n]=.65*base+.35*conditional
+    return scores
 
 def expert_scores(history):
     if not history: raise ValueError("At least one past draw required")
@@ -62,8 +110,9 @@ def expert_scores(history):
     for n in nums:
         key=(day_rank[n],c72_rank[n])
         context[n]=(quartile_hits[key]+5)/(quartile_trials[key]+20)
+    transition=position_transition_scores(history)
     return dict(zip(EXPERTS,[_normalized(x) for x in
-        (short,hour_score,three,daily,long,pair_score,triple_score,gap,context)]))
+        (short,hour_score,three,daily,long,pair_score,triple_score,gap,context,transition)]))
 
 def learn_weights(history,window=24,min_train=24):
     """Online exponential-weights update. Each historical expert is graded only
