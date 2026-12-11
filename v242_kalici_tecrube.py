@@ -10,7 +10,7 @@ import streamlit as st
 from ogrenen_beyin_v242 import experience, validate
 
 REPO="gozlekakif-alt/hizli-on-analiz-motoru"
-ROOT="v242_tecrube"
+ROOT="v243_tecrube"
 def _api(path, payload=None):
     token=st.secrets.get("GITHUB_TOKEN","")
     if not token:
@@ -53,7 +53,7 @@ def save_experiences(draws, target_numbers):
         path=f"{ROOT}/{d['day']}/{no}.json"
         e=experience(ordered[:i],d)
         # Include source data, explicit analysis version, all 80 candidate records.
-        e["schema"]="v242-experience-1"
+        e["schema"]="v243-experience-2"
         e["draw_no"]=no
         e["draw_dt"]=d["dt"]
         e["observed_numbers"]=sorted(d["nums"])
@@ -65,7 +65,7 @@ def save_experiences(draws, target_numbers):
                 raise ValueError(f"{no}: Kalıcı tecrübe mevcut fakat farklı; üzerine yazılmadı.")
             existing.append(no)
             continue
-        payload={"message":f"V242 gerçek çekiliş tecrübesi {no}",
+        payload={"message":f"V243 frekans ve ilişki tecrübesi {no}",
                  "content":base64.b64encode(content.encode("utf-8")).decode("ascii"),
                  "branch":"main"}
         _api(path,payload)
