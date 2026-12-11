@@ -134,7 +134,7 @@ def live_brain(history):
         result=ai_forecast(history)
         st.write("**🩷 Pembe:**"," · ".join(f"{n:02d}" for n in result["pink"]))
         st.write("**💛 Sarı:**"," · ".join(f"{n:02d}" for n in result["yellow"]))
-        st.caption(f"Model: V243 · Önceki {result['tested']} çekiliş üzerinden uyarlama · 8 uzman.")
+        st.caption(f"Model: V243 · Önceki {result['tested']} çekiliş üzerinden uyarlama · 9 uzman.")
         st.dataframe([{"Uzman":k,"Ağırlık":round(v,4),"Geçmiş performans farkı":round(result["skill"][k],4)}
                       for k,v in result["weights"].items()],hide_index=True,use_container_width=True)
         if len(history)>=26:
@@ -142,18 +142,20 @@ def live_brain(history):
             if trials:
                 st.write(f"**V243 geçmişe dönük test ({len(trials)} hedef):** Pembe {sum(x['pink_hits'] for x in trials)/len(trials):.2f}/10 · Sarı {sum(x['yellow_hits'] for x in trials)/len(trials):.2f}/10")
                 st.caption("Bunlar sonradan hesaplanmış simülasyonlardır; önceden oynanmış kupon değildir. Rastgele beklenti 2,50/10.")
-        with st.expander("V243 · Tüm arşivi sırayla sınama"):
-            st.caption("İlk 24 çekiliş eğitim başlangıcıdır. Sonraki tüm hedefler geçmiş verilerle ayrı ayrı test edilir. Uzun arşivlerde işlem zaman alabilir.")
-            if st.button("Tüm geçmiş için kronolojik testi başlat",key="v243_full_test"):
-                with st.spinner("Geçmiş çekilişler sırayla değerlendiriliyor..."):
-                    all_trials=ai_backtest(history,window=len(history))
+        with st.expander("V243 · En baştan tüm arşiv testi"):
+            st.caption("Arşivdeki ilk çekiliş başlangıç verisidir. İkinci çekilişten itibaren her hedef, yalnızca kendisinden önceki sonuçlarla tahmin edilir. Bunlar GERİYE DÖNÜK SİMÜLASYONLARDIR; önceden kaydedilmiş kupon değildir. Uzun arşivlerde zaman alabilir.")
+            if st.button("En baştan tüm çekilişleri test et",key="v243_full_test"):
+                with st.spinner("İkinci çekilişten başlayarak bütün geçmiş sırayla sınanıyor..."):
+                    all_trials=ai_backtest(history,window=len(history),min_train=1)
                 if all_trials:
-                    st.success(f"{len(all_trials)} çekiliş sınandı.")
+                    st.success(f"{len(all_trials)} hedef çekiliş sınandı; ilk çekiliş yalnızca başlangıç verisidir.")
                     st.write(f"Pembe: {sum(t['pink_hits'] for t in all_trials)/len(all_trials):.3f}/10 · Sarı: {sum(t['yellow_hits'] for t in all_trials)/len(all_trials):.3f}/10 · Rastgele beklenen: 2.500/10")
+                    st.write(f"İki kolonun aynı çekilişte en az bir isabeti: {sum(bool(t['pink_hits']) and bool(t['yellow_hits']) for t in all_trials)}/{len(all_trials)}")
                     import pandas as pd
-                    st.download_button("V243 tam test sonuçlarını CSV indir",
+                    st.dataframe(pd.DataFrame(all_trials)[["target_no","training_draws","pink_hits","yellow_hits"]].tail(30),hide_index=True,use_container_width=True)
+                    st.download_button("En baştan tam test ve sayı kimliklerini CSV indir",
                         pd.DataFrame(all_trials).to_csv(index=False).encode("utf-8-sig"),
-                        "v243_tam_kronolojik_test.csv",mime="text/csv")
+                        "v243_en_bastan_kronolojik_test.csv",mime="text/csv")
         try:
             from tahmin_kayit_v241 import sync_journal
             journal=sync_journal(history,result)
