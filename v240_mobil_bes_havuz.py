@@ -14,7 +14,73 @@ p=Path(__file__).with_name("veri.txt")
 if up: raw=up.getvalue().decode("utf-8-sig")
 elif p.exists(): raw=p.read_text(encoding="utf-8-sig")
 else: st.error("veri.txt bulunamadi");st.stop()
+
+import re
+from datetime import datetime
+
+def parse_pasted(text):
+    pattern=r"Çekiliş\\s*no\\s*:\\s*(\\d+)\\s*\\n\\s*(\\d{2}\\.\\d{2}\\.\\d{4})\\s*[-–]\\s*(\\d{2}:\\d{2})"
+    matches=list(re.finditer(pattern,text,re.I))
+    if not matches:
+        return [],["Çekiliş no: ve tarih/saat bulunamadı."]
+    parsed=[];errors=[]
+    for k,m in enumerate(matches):
+        segment=text[m.end():matches[k+1].start() if k+1<len(matches) else len(text)]
+        segment=re.sub(r"(?im)^\\s*Detaylar\\s*$","",segment)
+        tokens=re.findall(r"\\d+",segment)
+        no=m.group(1);when=m.group(2)+" "+m.group(3)
+        if len(tokens)!=20:
+            errors.append(f"{no}: 20 yerine {len(tokens)} sayı bulundu.")
+            continue
+        nums=[int(t) for t in tokens]
+        if len(set(nums))!=20 or not all(1<=n<=80 for n in nums):
+            errors.append(f"{no}: Sayılar benzersiz ve 1–80 arasında olmalı.")
+            continue
+        try: datetime.strptime(when,"%d.%m.%Y %H:%M")
+        except ValueError:
+            errors.append(f"{no}: Geçersiz tarih.")
+            continue
+        parsed.append(f"{no};{when};"+",".join(map(str,sorted(nums))))
+    return parsed,errors
+
+st.subheader("Yeni çekiliş ekleme")
+st.caption("İki bölümden birine Milli Piyango metnini aynen yapıştır. 'Detaylar' satırları otomatik temizlenir.")
+if "added_draw_lines" not in st.session_state:
+    st.session_state.added_draw_lines={}
+tab_one,tab_twelve=st.tabs(["Tek çekiliş yükle","12 çekiliş / toplu yükle"])
+with tab_one:
+    single_text=st.text_area("Tek çekilişi yapıştır",height=210,key="single_input",
+        placeholder="Çekiliş no:74700\\n11.12.2026-10:12\\n1\\n3\\n...")
+    single_add=st.button("Tek çekilişi kontrol et ve ekle",type="primary",key="single_add")
+with tab_twelve:
+    bulk_text=st.text_area("12 çekilişi yapıştır (en yeniden en eskiye olabilir)",height=290,key="bulk_input",
+        placeholder="Çekiliş no:74697\\n11.12.2026-09:57\\n1\\n...\\nDetaylar\\nÇekiliş no:74696...")
+    bulk_add=st.button("12 çekilişi kontrol et ve ekle",type="primary",key="bulk_add")
+if single_add or bulk_add:
+    parsed,errors=parse_pasted(single_text if single_add else bulk_text)
+    if single_add and len(parsed)!=1:errors.append("Tek çekiliş bölümüne tam bir çekiliş gir.")
+    if bulk_add and len(parsed)!=12:errors.append("Toplu bölümde tam 12 geçerli çekiliş olmalı.")
+    if errors:
+        for e in errors:st.error(e)
+    else:
+        old=st.session_state.added_draw_lines
+        for line in parsed:old[line.split(";")[0]]=line
+        st.success(f"{len(parsed)} çekiliş eklendi. Toplam ek kayıt: {len(old)}")
+if st.session_state.added_draw_lines:
+    st.info(f"Bu oturumda eklenen: {len(st.session_state.added_draw_lines)} çekiliş. Uygulama yenilenirse kayıtlar kaybolabilir; birleşik TXT'yi indir.")
+    if st.button("Bu oturumdaki ek kayıtları temizle"):
+        st.session_state.added_draw_lines={}
+        st.rerun()
+
+base_draws,base_bad=read_draws(raw)
+combined={str(d["no"]):f'{d["no"]};'+datetime.fromisoformat(d["dt"]).strftime("%d.%m.%Y %H:%M")+';'+",".join(map(str,d["nums"])) for d in base_draws}
+combined.update(st.session_state.added_draw_lines)
+raw="\\n".join(combined.values())
 draws,bad=read_draws(raw)
+if st.session_state.added_draw_lines:
+    st.download_button("Birleşik tüm çekilişleri TXT indir",raw.encode("utf-8-sig"),
+        "veri_guncel.txt",mime="text/plain")
+
 if bad:st.warning(f"Hatali satir sayisi: {len(bad)}")
 if len(draws)<74:st.error("En az 74 cekilis gerekli.");st.stop()
 def before(i):
