@@ -215,7 +215,12 @@ if len(draws)<74:
     st.stop()
 
 def before(i):
-    freq=Counter(n for d in draws[i-72:i] for n in d["nums"])
+    # Rebuild only at the first draw of each hour; hold the same pools for all 12.
+    hour=draws[i]["dt"][:13]
+    first=i
+    while first>0 and draws[first-1]["dt"][:13]==hour:
+        first-=1
+    freq=Counter(n for d in draws[max(0,first-72):first] for n in d["nums"])
     rank=sorted(range(1,81),key=lambda n:(-freq[n],n))
     pools=[rank[k:k+16] for k in range(0,80,16)]
     loc={n:k for k,pool in enumerate(pools) for n in pool}
@@ -234,12 +239,30 @@ for idx in (j-1,j):
     daily=Counter(n for x in draws[:idx+1] if x["day"]==d["day"] for n in x["nums"])
     last72=Counter(n for x in draws[idx-71:idx+1] for n in x["nums"])
     daycounters[idx]=(daily,last72)
+# Only truly pre-saved coupons are shown as actual predictions.
+saved_coupons={}
+try:
+    from tahmin_kayit_v241 import read_journal
+    entries,_=read_journal()
+    for e in entries:
+        if e.get("status")=="scored":
+            saved_coupons[int(e["target_no"])]=e
+except Exception as exc:
+    st.warning(f"Kaydedilmiş kolonlar okunamadı: {exc}")
+st.caption("Havuz çerçeveleri yalnızca çekilişten ÖNCE kaydedilmiş kolonları gösterir; geçmişe dönük üretilen kuponlar gerçek tahmin sayılmaz.")
 names=["Cok sicak","Sicak","Ilik","Soguk","Cok soguk"]
 def render(idx,other):
     d=draws[idx];actual=set(d["nums"]);otheractual=set(draws[other]["nums"])
     pools,loc=pools_by_index[idx];otherloc=pools_by_index[other][1]
     g,f=daycounters[idx]
+    saved=saved_coupons.get(int(d["no"]))
+    pink=set(saved.get("pink",[])) if saved else set()
+    yellow=set(saved.get("yellow",[])) if saved else set()
     out=[f'<div class="panel"><h3>{d["no"]} · {d["dt"][11:16]}</h3><p class="date">{d["day"]}</p>']
+    if saved:
+        out.append(f'<p class="scores">🩷 Pembe {len(pink & actual)}/10 · 💛 Sarı {len(yellow & actual)}/10</p>')
+    else:
+        out.append('<p class="scores">Bu çekiliş için önceden kaydedilmiş kolon yok.</p>')
     for h,pool in enumerate(pools):
         hits=len(actual.intersection(pool))
         out.append(f'<section><div class="head"><b>H{h+1} · {names[h]}</b><span>{hits}/20</span></div><div class="cells">')
@@ -251,7 +274,11 @@ def render(idx,other):
             cls=" hit" if hit else ""
             if repeated:cls+=" repeat"
             elif moved:cls+=" moved"
-            out.append(f'<div class="cell{cls}"><strong>{n:02d}<span class="arrow">{arrow}</span></strong>'
+            if n in pink:cls+=" pink"
+            if n in yellow:cls+=" yellow"
+            if n in pink and n in yellow:cls+=" both"
+            check=" ✓" if hit and (n in pink or n in yellow) else ""
+            out.append(f'<div class="cell{cls}"><strong>{n:02d}{check}<span class="arrow">{arrow}</span></strong>'
                        f'<small>{g[n]}/{f[n]}</small></div>')
         out.append("</div></section>")
     out.append("</div>")
@@ -268,12 +295,16 @@ section{margin:0 0 12px}.head{display:flex;justify-content:space-between;gap:4px
 .cell small{font-size:clamp(7px,1.55vw,11px);white-space:nowrap;color:#cbd5e1;letter-spacing:-.3px}
 .cell.hit{background:#13834a;border-color:#168c55}.cell.repeat{background:#b91c1c;border-color:#ef4444}
 .cell.moved{border-color:#38bdf8}
+.cell.pink{border:5px solid #ff66b8}
+.cell.yellow{border:5px solid #ffd21f}
+.cell.both{border:5px solid #ff66b8;outline:3px solid #ffd21f;outline-offset:-9px}
+.scores{font-size:12px;font-weight:700;margin:3px 0 8px;color:#e5e7eb}
 .legend{font-size:12px;color:#d1d5db;margin:14px 0 0}
 @media(min-width:750px){.wrap{gap:24px}.cells{gap:5px}.cell{min-height:68px}}
 </style>
 """
 body=css+'<div class="wrap">'+render(j-1,j)+render(j,j-1)+'</div>'
-body+='<p class="legend">Yesil: gercek cikan · Kirmizi: iki cekiliste ortak · Mavi cerceve: havuz degistiren. ↑ daha sicak, ↓ daha soguk, → ayni.</p>'
+body+='<p class="legend">Yeşil: çıkan 20 · Pembe çerçeve: pembe kolon · Sarı çerçeve: sarı kolon · ✓: isabet · Kırmızı: iki çekilişte ortak · Mavi: havuz değişimi.</p>'
 components.html(body,height=2050,scrolling=True)
 st.info("Yeni cekilis secildiginde onceki ve yeni sonuc birlikte degisir. Havuzlar hedef cekilis oncesi olusturulur.")
 
