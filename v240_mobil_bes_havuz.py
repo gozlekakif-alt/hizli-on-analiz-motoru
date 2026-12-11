@@ -142,6 +142,18 @@ def live_brain(history):
             if trials:
                 st.write(f"**V243 geçmişe dönük test ({len(trials)} hedef):** Pembe {sum(x['pink_hits'] for x in trials)/len(trials):.2f}/10 · Sarı {sum(x['yellow_hits'] for x in trials)/len(trials):.2f}/10")
                 st.caption("Bunlar sonradan hesaplanmış simülasyonlardır; önceden oynanmış kupon değildir. Rastgele beklenti 2,50/10.")
+        with st.expander("V243 · Tüm arşivi sırayla sınama"):
+            st.caption("İlk 24 çekiliş eğitim başlangıcıdır. Sonraki tüm hedefler geçmiş verilerle ayrı ayrı test edilir. Uzun arşivlerde işlem zaman alabilir.")
+            if st.button("Tüm geçmiş için kronolojik testi başlat",key="v243_full_test"):
+                with st.spinner("Geçmiş çekilişler sırayla değerlendiriliyor..."):
+                    all_trials=ai_backtest(history,window=len(history))
+                if all_trials:
+                    st.success(f"{len(all_trials)} çekiliş sınandı.")
+                    st.write(f"Pembe: {sum(t['pink_hits'] for t in all_trials)/len(all_trials):.3f}/10 · Sarı: {sum(t['yellow_hits'] for t in all_trials)/len(all_trials):.3f}/10 · Rastgele beklenen: 2.500/10")
+                    import pandas as pd
+                    st.download_button("V243 tam test sonuçlarını CSV indir",
+                        pd.DataFrame(all_trials).to_csv(index=False).encode("utf-8-sig"),
+                        "v243_tam_kronolojik_test.csv",mime="text/csv")
         try:
             from tahmin_kayit_v241 import sync_journal
             journal=sync_journal(history,result)
