@@ -1,0 +1,70 @@
+# -*- coding: utf-8 -*-
+"""Persistent pre-draw forecast journal. Never retroactively invent predictions."""
+import base64
+import json
+from datetime import datetime, timezone
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+import streamlit as st
+
+REPO="gozlekakif-alt/hizli-on-analiz-motoru"
+PATH="tahmin_gunlugu_v241.json"
+
+def _github(method="GET", payload=None):
+    token=st.secrets.get("GITHUB_TOKEN","")
+    if not token:raise RuntimeError("GITHUB_TOKEN bulunamadı.")
+    url=f"https://api.github.com/repos/{REPO}/contents/{PATH}"
+    headers={"Authorization":f"Bearer {token}","Accept":"application/vnd.github+json",
+             "User-Agent":"hizli-on-v241","X-GitHub-Api-Version":"2022-11-28"}
+    data=json.dumps(payload,ensure_ascii=False).encode("utf-8") if payload is not None else None
+    req=Request(url,data=data,headers=headers,method=method)
+    try:
+        with urlopen(req,timeout=20) as response:return json.load(response)
+    except HTTPError as exc:
+        if method=="GET" and exc.code==404:return None
+        raise
+
+def read_journal():
+    r=_github()
+    if r is None:return [],None
+    data=json.loads(base64.b64decode(r["content"]).decode("utf-8"))
+    if not isinstance(data,list):raise ValueError("Tahmin günlüğü liste değil.")
+    return data,r["sha"]
+
+def sync_journal(history,prediction):
+    """Resolve only predictions actually stored before results; persist one next prediction."""
+    if not history:return []
+    journal,sha=read_journal()
+    actual={int(d["no"]):d for d in history}
+    changed=False
+    for entry in journal:
+        if entry.get("status")!="pending":continue
+        target=int(entry["target_no"])
+        if target in actual:
+            hit=set(actual[target]["nums"])
+            entry["pink_hits"]=len(hit.intersection(entry["pink"]))
+            entry["yellow_hits"]=len(hit.intersection(entry["yellow"]))
+            entry["pink_hit_numbers"]=sorted(hit.intersection(entry["pink"]))
+            entry["yellow_hit_numbers"]=sorted(hit.intersection(entry["yellow"]))
+            entry["status"]="scored"
+            entry["result_dt"]=actual[target]["dt"]
+            changed=True
+        elif max(actual)>target:
+            entry["status"]="missing_result"
+            changed=True
+    latest=history[-1]
+    target=int(latest["no"])+1
+    if not any(int(x["target_no"])==target for x in journal):
+        journal.append({"model":"V241","source_no":int(latest["no"]),
+                        "source_dt":latest["dt"],"target_no":target,
+                        "created_utc":datetime.now(timezone.utc).isoformat(),
+                        "pink":prediction["pink"],"yellow":prediction["yellow"],
+                        "status":"pending"})
+        changed=True
+    if changed:
+        encoded=base64.b64encode(json.dumps(journal,ensure_ascii=False,indent=2).encode("utf-8")).decode("ascii")
+        payload={"message":f"V241 gerçek tahmin günlüğü: hedef {target}",
+                 "content":encoded,"branch":"main"}
+        if sha:payload["sha"]=sha
+        _github("PUT",payload)
+    return journal
