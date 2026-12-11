@@ -44,7 +44,7 @@ def expert_scores(history):
     return dict(zip(EXPERTS,[_normalized(x) for x in
         (short,hour_score,three,daily,long,pair_score,triple_score,gap)]))
 
-def learn_weights(history,window=72,min_train=24):
+def learn_weights(history,window=24,min_train=24):
     """Online exponential-weights update. Each historical expert is graded only
     after the corresponding actual result becomes known."""
     weights={name:1.0 for name in EXPERTS}
