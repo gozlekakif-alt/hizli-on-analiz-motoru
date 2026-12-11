@@ -94,6 +94,48 @@ def experience(before, actual):
         "upper_half_count":sum(n>40 for n in hit),
         "last_digit_counts":[sum(n%10==d for n in hit) for d in range(10)],
     }
+    # Exact 5x16 position signatures, not merely pool totals.
+    # Pool locations for the target are fixed before its result is observed.
+    def signature(numbers, locations):
+        return [[{"number":n,"position":j} for j,n in enumerate(p,1)
+                 if n in numbers] for p in locations]
+    position_signature=signature(hit,pools)
+    previous_signature=signature(prev,pools)
+    position_pairs=[
+        {"a_pool":pre["loc"][a][0],"a_position":pre["loc"][a][1],
+         "b_pool":pre["loc"][b][0],"b_position":pre["loc"][b][1],
+         "a":a,"b":b}
+        for a,b in combinations(sorted(hit),2)]
+    # For each of 80 candidates, retain an exact observed trajectory across
+    # available history, with the pool location that applied at that draw.
+    # Historical observations are never treated as forecasts.
+    trajectory={}
+    recent=before[-72:]
+    for n in range(1,81):
+        observed=[]
+        for j,d in enumerate(recent):
+            earlier=before[:len(before)-len(recent)+j]
+            old_pools=frozen_pools(earlier,d["dt"])
+            old_loc=next(((pi+1, pos+1) for pi,p in enumerate(old_pools)
+                          for pos,x in enumerate(p) if x==n),None)
+            observed.append({"no":d["no"],"drawn":n in d["nums"],
+                             "pool":old_loc[0] if old_loc else None,
+                             "position":old_loc[1] if old_loc else None})
+        trajectory[n]=observed
+    # Exact transitions for the current frozen 5x16 coordinate system.
+    position_transition={
+        "previous":previous_signature,
+        "current":position_signature,
+        "retained_positions":[{"pool":pre["loc"][n][0],
+                               "position":pre["loc"][n][1],"number":n}
+                              for n in sorted(hit & prev)],
+        "arrived_positions":[{"pool":pre["loc"][n][0],
+                              "position":pre["loc"][n][1],"number":n}
+                             for n in sorted(hit-prev)],
+        "departed_positions":[{"pool":pre["loc"][n][0],
+                               "position":pre["loc"][n][1],"number":n}
+                              for n in sorted(prev-hit)],
+    }
     pair_counts = Counter(tuple(sorted(p)) for p in combinations(hit, 2))
     triple_counts = Counter(tuple(sorted(p)) for p in combinations(hit, 3))
     records = []
@@ -102,6 +144,7 @@ def experience(before, actual):
                         "pool": pre["loc"][n][0], "position": pre["loc"][n][1],
                         "band": (n-1)//10+1, "last_digit":n%10,
                         "in_previous":n in prev,
+                        "recent_72_life":trajectory[n],
                         "G_before": pre["counts"]["day"][n],
                         "72C_before": pre["counts"][72][n],
                         "gap_before": pre["gaps"][n]})
@@ -125,6 +168,9 @@ def experience(before, actual):
             "target_dt": actual["dt"], "numbers": sorted(hit),
             "frequency_profile":frequency_profile,
             "identity":identity,"transition":transitions,
+            "position_signature":position_signature,
+            "position_pairs":position_pairs,
+            "position_transition":position_transition,
             "pool_counts": pool_counts, "overlap_previous": len(hit & pre["last"]),
             "pairs": [list(k) for k in pair_counts],
             "triples": [list(k) for k in triple_counts],
