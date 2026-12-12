@@ -8035,6 +8035,131 @@
       "position_transition": -0.03753839
     },
     "training_targets": 24,
+    "status": "scored",
+    "pink_hits": 2,
+    "yellow_hits": 3,
+    "mega_hits": 4,
+    "mega_hit_numbers": [
+      30,
+      48,
+      49,
+      54
+    ],
+    "red_hits": 2,
+    "red_hit_numbers": [
+      5,
+      80
+    ],
+    "blue_hits": 2,
+    "blue_hit_numbers": [
+      5,
+      64
+    ],
+    "pink_hit_numbers": [
+      5,
+      42
+    ],
+    "yellow_hit_numbers": [
+      48,
+      64,
+      80
+    ],
+    "result_dt": "2026-12-12T20:02"
+  },
+  {
+    "model": "V243",
+    "source_no": 75035,
+    "source_dt": "2026-12-12T20:02",
+    "target_no": 75036,
+    "created_utc": "2026-12-12T17:15:02.500183+00:00",
+    "pink": [
+      5,
+      28,
+      33,
+      42,
+      48,
+      54,
+      65,
+      66,
+      77,
+      78
+    ],
+    "yellow": [
+      1,
+      8,
+      9,
+      25,
+      30,
+      32,
+      42,
+      64,
+      71,
+      80
+    ],
+    "blue": [
+      5,
+      8,
+      9,
+      25,
+      28,
+      33,
+      42,
+      48,
+      64,
+      80
+    ],
+    "red": [
+      5,
+      8,
+      9,
+      23,
+      35,
+      57,
+      58,
+      64,
+      69,
+      80
+    ],
+    "mega": [
+      5,
+      6,
+      19,
+      21,
+      28,
+      37,
+      42,
+      44,
+      63,
+      70
+    ],
+    "mega_training_draws": 587,
+    "red_training_draws": 144,
+    "blue_training_tests": 82,
+    "model_weights": {
+      "short": 0.10888601,
+      "hour": 0.09538091,
+      "three_hour": 0.11368118,
+      "day": 0.10013961,
+      "long": 0.09807454,
+      "pair": 0.10241262,
+      "triple": 0.10010009,
+      "gap": 0.08900984,
+      "frequency_context": 0.10552873,
+      "position_transition": 0.08678648
+    },
+    "model_skill": {
+      "short": 0.0102204,
+      "hour": -0.01185012,
+      "three_hour": 0.01740312,
+      "day": -0.00373564,
+      "long": -0.00720857,
+      "pair": 5.14e-06,
+      "triple": -0.00380144,
+      "gap": -0.02337205,
+      "frequency_context": 0.00500067,
+      "position_transition": -0.02758806
+    },
+    "training_targets": 24,
     "status": "pending"
   }
 ]
