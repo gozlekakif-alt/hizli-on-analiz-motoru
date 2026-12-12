@@ -44,6 +44,9 @@ def _sync_journal_once(history,prediction):
             hit=set(actual[target]["nums"])
             entry["pink_hits"]=len(hit.intersection(entry["pink"]))
             entry["yellow_hits"]=len(hit.intersection(entry["yellow"]))
+            if entry.get("mega"):
+                entry["mega_hits"]=len(hit.intersection(entry["mega"]))
+                entry["mega_hit_numbers"]=sorted(hit.intersection(entry["mega"]))
             if entry.get("red"):
                 entry["red_hits"]=len(hit.intersection(entry["red"]))
                 entry["red_hit_numbers"]=sorted(hit.intersection(entry["red"]))
@@ -67,6 +70,8 @@ def _sync_journal_once(history,prediction):
                         "pink":prediction["pink"],"yellow":prediction["yellow"],
                         "blue":prediction.get("blue",[]),
                         "red":prediction.get("red",[]),
+                        "mega":prediction.get("mega",[]),
+                        "mega_training_draws":int(prediction.get("mega_training_draws",0)),
                         "red_training_draws":int(prediction.get("red_training_draws",0)),
                         "blue_training_tests":int(prediction.get("blue_training_tests",0)),
                         "model_weights":{k:round(float(v),8) for k,v in prediction.get("weights",{}).items()} if isinstance(prediction.get("weights"),dict) else {},
