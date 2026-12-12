@@ -359,7 +359,10 @@ try:
     from tahmin_kayit_v241 import read_journal
     entries,_=read_journal()
     for e in entries:
-        if e.get("status")=="scored":
+        # Pending entries are genuine saved-before-result forecasts too.
+        # Display their stored coupons; calculate hits against selected actual
+        # without changing their official persisted status.
+        if e.get("status") in ("scored","pending") and e.get("pink") and e.get("yellow"):
             saved_coupons[int(e["target_no"])]=e
 except Exception as exc:
     st.warning(f"Kaydedilmiş kolonlar okunamadı: {exc}")
@@ -376,6 +379,22 @@ for idx in (j-1,j):
                                       simulated=True)
         except Exception as exc:
             st.warning(f"{target} için geçmiş simülasyon hesaplanamadı: {exc}")
+# Quick four-colour result strip immediately above the draw diagrams.
+st.markdown("### 🎯 Seçilen iki çekiliş · dört kolon isabeti")
+quick_rows=[]
+for idx in (j-1,j):
+    d=draws[idx]
+    record=saved_coupons.get(int(d["no"]),{})
+    actual=set(d["nums"])
+    def value(colour):
+        nums=record.get(colour,[])
+        return f"{len(set(nums)&actual)}/10" if nums else "—"
+    quick_rows.append({"Çekiliş":d["no"],
+                       "Kayıt":"Geçmiş testi" if record.get("simulated") else ("Önceden kayıtlı" if record else "Yok"),
+                       "🩷 Pembe":value("pink"),"💛 Sarı":value("yellow"),
+                       "💙 Mavi":value("blue"),"❤️ Kırmızı":value("red")})
+st.dataframe(quick_rows,hide_index=True,use_container_width=True)
+st.caption("— = Bu çekiliş için kolon kaydı yok; 0/10 demek değildir.")
 st.caption("Çerçeveler her çekilişte gösterilir. Önceden kaydedilmemiş kolonlar 'GERİYE DÖNÜK TEST' olarak işaretlenir; gerçek önceden yapılmış tahmin sayılmaz.")
 names=["Cok sicak","Sicak","Ilik","Soguk","Cok soguk"]
 def render(idx,other):
