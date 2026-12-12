@@ -186,6 +186,31 @@ def live_brain(history):
                 result["red_training_draws"]=red["red_training_draws"]
         except Exception as exc:
             st.warning(f"Kırmızı kolon oluşturulamadı: {exc}")
+        # Four-colour scoreboard: ONLY forecasts saved before the actual draw.
+        try:
+            from tahmin_kayit_v241 import read_journal
+            scored4,_=read_journal()
+            scored4=[e for e in scored4 if e.get("status")=="scored"]
+            st.markdown("### 🎯 Dört kolon · gerçek çekiliş isabetleri")
+            if scored4:
+                rows4=[]
+                for e in reversed(scored4[-40:]):
+                    def shown(colour):
+                        return f"{e[colour+'_hits']}/10" if e.get(colour) and colour+"_hits" in e else "—"
+                    rows4.append({"Çekiliş":e["target_no"],"🩷 Pembe":shown("pink"),
+                                  "💛 Sarı":shown("yellow"),"💙 Mavi":shown("blue"),
+                                  "❤️ Kırmızı":shown("red")})
+                st.dataframe(rows4,hide_index=True,use_container_width=True)
+                for colour,label in (("pink","🩷 Pembe"),("yellow","💛 Sarı"),
+                                     ("blue","💙 Mavi"),("red","❤️ Kırmızı")):
+                    eligible=[e[colour+"_hits"] for e in scored4 if e.get(colour) and colour+"_hits" in e]
+                    if eligible:
+                        st.caption(f"{label}: {len(eligible)} önceden kayıtlı sonuç · Ortalama {sum(eligible)/len(eligible):.2f}/10")
+                st.caption("—: O çekiliş için önceden kayıtlı kolon yok. Geçmiş simülasyon gerçek tahmin sayılmaz.")
+            else:
+                st.info("Henüz sonuçlanmış önceden kayıtlı tahmin yok.")
+        except Exception as exc:
+            st.warning(f"Dört kolonun isabet tablosu okunamadı: {exc}")
         st.caption(f"Model: V243 · Önceki {result['tested']} çekiliş üzerinden uyarlama · 10 uzman.")
         st.dataframe([{"Uzman":k,"Ağırlık":round(v,4),"Geçmiş performans farkı":round(result["skill"][k],4)}
                       for k,v in result["weights"].items()],hide_index=True,use_container_width=True)
@@ -360,10 +385,15 @@ def render(idx,other):
     saved=saved_coupons.get(int(d["no"]))
     pink=set(saved.get("pink",[])) if saved else set()
     yellow=set(saved.get("yellow",[])) if saved else set()
+    blue=set(saved.get("blue",[])) if saved else set()
+    red=set(saved.get("red",[])) if saved else set()
     out=[f'<div class="panel"><h3>{d["no"]} · {d["dt"][11:16]}</h3><p class="date">{d["day"]}</p>']
     if saved:
         kind="GERİYE DÖNÜK TEST" if saved.get("simulated") else "ÖNCEDEN KAYITLI"
-        out.append(f'<p class="scores">{kind} · 🩷 Pembe {len(pink & actual)}/10 · 💛 Sarı {len(yellow & actual)}/10</p>')
+        scores_text=f"{kind} · 🩷 Pembe {len(pink & actual)}/10 · 💛 Sarı {len(yellow & actual)}/10"
+        scores_text+=f" · 💙 Mavi {len(blue & actual)}/10" if blue else " · 💙 Mavi —"
+        scores_text+=f" · ❤️ Kırmızı {len(red & actual)}/10" if red else " · ❤️ Kırmızı —"
+        out.append(f'<p class="scores">{scores_text}</p>')
     else:
         out.append('<p class="scores">Kolon verisi bulunamadı.</p>')
     for h,pool in enumerate(pools):
