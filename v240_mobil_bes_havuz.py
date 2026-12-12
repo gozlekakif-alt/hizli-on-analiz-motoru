@@ -186,12 +186,22 @@ def live_brain(history):
                 result["red_training_draws"]=red["red_training_draws"]
         except Exception as exc:
             st.warning(f"Kırmızı kolon oluşturulamadı: {exc}")
+        try:
+            from v246_mega_kolon import mega_forecast
+            mega=mega_forecast(history,result)
+            if mega:
+                st.markdown("**🌟 MEGA (V246 · hedef 20 anatomisi):** "+" · ".join(f"{n:02d}" for n in mega["mega"]))
+                st.caption(f"MEGA: {mega['mega_training_draws']} gerçek çekiliş · 190 ikili ve 1140 üçlü/çekiliş · Havuz: "+", ".join(f"H{k}: {v}" for k,v in sorted(mega["mega_pool_counts"].items()))+". Tahmin üstünlüğü henüz doğrulanmadı.")
+                result["mega"]=mega["mega"]
+                result["mega_training_draws"]=mega["mega_training_draws"]
+        except Exception as exc:
+            st.warning(f"MEGA kolon oluşturulamadı: {exc}")
         # Four-colour scoreboard: ONLY forecasts saved before the actual draw.
         try:
             from tahmin_kayit_v241 import read_journal
             scored4,_=read_journal()
             scored4=[e for e in scored4 if e.get("status")=="scored"]
-            st.markdown("### 🎯 Dört kolon · gerçek çekiliş isabetleri")
+            st.markdown("### 🎯 Beş kolon · gerçek çekiliş isabetleri")
             if scored4:
                 rows4=[]
                 for e in reversed(scored4[-40:]):
@@ -199,10 +209,10 @@ def live_brain(history):
                         return f"{e[colour+'_hits']}/10" if e.get(colour) and colour+"_hits" in e else "—"
                     rows4.append({"Çekiliş":e["target_no"],"🩷 Pembe":shown("pink"),
                                   "💛 Sarı":shown("yellow"),"💙 Mavi":shown("blue"),
-                                  "❤️ Kırmızı":shown("red")})
+                                  "❤️ Kırmızı":shown("red"),"🌟 MEGA":shown("mega")})
                 st.dataframe(rows4,hide_index=True,use_container_width=True)
                 for colour,label in (("pink","🩷 Pembe"),("yellow","💛 Sarı"),
-                                     ("blue","💙 Mavi"),("red","❤️ Kırmızı")):
+                                     ("blue","💙 Mavi"),("red","❤️ Kırmızı"),("mega","🌟 MEGA")):
                     eligible=[e[colour+"_hits"] for e in scored4 if e.get(colour) and colour+"_hits" in e]
                     if eligible:
                         st.caption(f"{label}: {len(eligible)} önceden kayıtlı sonuç · Ortalama {sum(eligible)/len(eligible):.2f}/10")
@@ -380,7 +390,7 @@ for idx in (j-1,j):
         except Exception as exc:
             st.warning(f"{target} için geçmiş simülasyon hesaplanamadı: {exc}")
 # Quick four-colour result strip immediately above the draw diagrams.
-st.markdown("### 🎯 Seçilen iki çekiliş · dört kolon isabeti")
+st.markdown("### 🎯 Seçilen iki çekiliş · beş kolon isabeti")
 quick_rows=[]
 for idx in (j-1,j):
     d=draws[idx]
@@ -392,7 +402,7 @@ for idx in (j-1,j):
     quick_rows.append({"Çekiliş":d["no"],
                        "Kayıt":"Geçmiş testi" if record.get("simulated") else ("Önceden kayıtlı" if record else "Yok"),
                        "🩷 Pembe":value("pink"),"💛 Sarı":value("yellow"),
-                       "💙 Mavi":value("blue"),"❤️ Kırmızı":value("red")})
+                       "💙 Mavi":value("blue"),"❤️ Kırmızı":value("red"),"🌟 MEGA":value("mega")})
 st.dataframe(quick_rows,hide_index=True,use_container_width=True)
 st.caption("— = Bu çekiliş için kolon kaydı yok; 0/10 demek değildir.")
 st.caption("Çerçeveler her çekilişte gösterilir. Önceden kaydedilmemiş kolonlar 'GERİYE DÖNÜK TEST' olarak işaretlenir; gerçek önceden yapılmış tahmin sayılmaz.")
@@ -406,12 +416,14 @@ def render(idx,other):
     yellow=set(saved.get("yellow",[])) if saved else set()
     blue=set(saved.get("blue",[])) if saved else set()
     red=set(saved.get("red",[])) if saved else set()
+    mega=set(saved.get("mega",[])) if saved else set()
     out=[f'<div class="panel"><h3>{d["no"]} · {d["dt"][11:16]}</h3><p class="date">{d["day"]}</p>']
     if saved:
         kind="GERİYE DÖNÜK TEST" if saved.get("simulated") else "ÖNCEDEN KAYITLI"
         scores_text=f"{kind} · 🩷 Pembe {len(pink & actual)}/10 · 💛 Sarı {len(yellow & actual)}/10"
         scores_text+=f" · 💙 Mavi {len(blue & actual)}/10" if blue else " · 💙 Mavi —"
         scores_text+=f" · ❤️ Kırmızı {len(red & actual)}/10" if red else " · ❤️ Kırmızı —"
+        scores_text+=f" · 🌟 MEGA {len(mega & actual)}/10" if mega else " · 🌟 MEGA —"
         out.append(f'<p class="scores">{scores_text}</p>')
     else:
         out.append('<p class="scores">Kolon verisi bulunamadı.</p>')
