@@ -5,11 +5,11 @@ Uses only completed real draws. Observed association is not proof of predictabil
 from collections import Counter, defaultdict
 from itertools import combinations
 
-def mega_forecast(history, base, window=144):
+def mega_forecast(history, base, window=None):
     if len(history)<3 or not base:
         return None
     draws=sorted(history,key=lambda d:(d["dt"],int(d["no"])))
-    start=max(2,len(draws)-window)
+    start=2 if window is None else max(2,len(draws)-window)
     # Each historical target contributes all 20 real hits, 190 pairs and
     # 1140 triples. Cross-draw features describe prior->next behaviour.
     single=Counter()
@@ -18,6 +18,7 @@ def mega_forecast(history, base, window=144):
     family_next=defaultdict(Counter)
     pool_next=defaultdict(Counter)
     repeat_next=Counter()
+    observed_consecutive_max=0
     seen_count=0
     for i in range(start,len(draws)):
         actual=sorted(set(draws[i]["nums"]))
@@ -37,7 +38,9 @@ def mega_forecast(history, base, window=144):
         target_pool=Counter(pool[n] for n in actual)
         for p in range(1,6):
             pool_next[(p,prev_pool[p])][target_pool[p]]+=1
-        repeat_next[len(prev.intersection(actual))]+=1
+        shared=len(prev.intersection(actual))
+        repeat_next[shared]+=1
+        observed_consecutive_max=max(observed_consecutive_max,shared)
         single.update(actual)
         pairs.update(combinations(actual,2))
         triples.update(combinations(actual,3))
@@ -100,4 +103,5 @@ def mega_forecast(history, base, window=144):
             "mega_pool_counts":dict(pool_counts),
             "mega_family_counts":dict(digit_counts),
             "mega_expected_repeat_20":round(expected_repeats,2),
+            "mega_observed_consecutive_max":observed_consecutive_max,
             "mega_model":"V246_TARGET20_ANATOMY"}
