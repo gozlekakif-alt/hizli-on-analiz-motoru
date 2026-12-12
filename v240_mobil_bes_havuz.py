@@ -84,6 +84,10 @@ if single_add or bulk_add:
             targets=[int(line.split(";")[0]) for line in parsed]
             result=save_experiences(saved_draws,targets)
             st.session_state["_memory_notice"]=(len(result["created"]),len(result["existing"]))
+            # Run the chronological test after archive/memory writes have succeeded.
+            # A failed test must never roll back a successfully saved draw.
+            if bulk_add:
+                st.session_state["_auto_batch_targets"]=targets
             st.session_state.added_draw_lines={}
             st.session_state["_save_notice"]=f"{len(parsed)} çekiliş GitHub'a kalıcı kaydedildi."
             st.session_state["_clear_single_after_save" if single_add else "_clear_bulk_after_save"]=True
@@ -98,6 +102,31 @@ if st.session_state.added_draw_lines:
     if st.button("Bu oturumdaki ek kayıtları temizle"):
         st.session_state.added_draw_lines={}
         st.rerun()
+
+# The batch test is independent of saving the 12 real draws.
+# If interrupted, completed targets remain in GitHub and can be resumed.
+if st.session_state.get("_auto_batch_targets"):
+    targets=st.session_state["_auto_batch_targets"]
+    st.subheader("💙 V243 · 12 çekiliş sıralı öğrenme testi")
+    st.caption("Her hedef yalnızca önceki çekilişlerle tahmin edilir. Bunlar geçmişe dönük simülasyonlardır, önceden kaydedilmiş kupon değildir.")
+    try:
+        from v243_toplu_ogrenme import test_batch,blue_evidence
+        source,_=read_remote()
+        chronological,_=read_draws(source)
+        with st.spinner("12 çekiliş sırayla test ediliyor; ilk işlem uzun sürebilir..."):
+            bar=st.progress(0.0)
+            trials=test_batch(chronological,targets,progress=bar.progress)
+        if trials:
+            st.success(f"{len(trials)} çekilişin kronolojik testi kaydedildi.")
+            st.write(f"🩷 Pembe: {sum(x['pink_hits'] for x in trials)/len(trials):.2f}/10 · 💛 Sarı: {sum(x['yellow_hits'] for x in trials)/len(trials):.2f}/10 · Rastgele beklenti: 2.50/10")
+            st.dataframe([{"Çekiliş":x["target_no"],"Pembe":x["pink_hits"],"Sarı":x["yellow_hits"],"Tür":"Geçmiş testi"} for x in trials],hide_index=True,use_container_width=True)
+            st.caption(f"Mavi özellik hafızasında {len(blue_evidence(trials))} ayrı havuz/konum/önceki çekiliş örüntüsü karşılaştırıldı. Mavi kolon henüz otomatik üretilmiyor.")
+        st.session_state.pop("_auto_batch_targets",None)
+    except Exception as exc:
+        st.error(f"Arşiv kayıtlı; sıralı test tamamlanamadı: {exc}")
+        st.warning("Yeniden denemek için aşağıdaki düğmeyi kullan. Tamamlanan testler GitHub'da korunur.")
+        if st.button("12 çekiliş testini yeniden dene"):
+            st.rerun()
 
 base_draws,base_bad=read_draws(raw)
 combined={str(d["no"]):f'{d["no"]};'+datetime.fromisoformat(d["dt"]).strftime("%d.%m.%Y %H:%M")+';'+",".join(map(str,d["nums"])) for d in base_draws}
