@@ -191,7 +191,7 @@ def live_brain(history):
             mega=mega_forecast(history,result)
             if mega:
                 st.markdown("**🌟 MEGA (V246 · hedef 20 anatomisi):** "+" · ".join(f"{n:02d}" for n in mega["mega"]))
-                st.caption(f"MEGA: {mega['mega_training_draws']} gerçek çekiliş · 190 ikili ve 1140 üçlü/çekiliş · Havuz: "+", ".join(f"H{k}: {v}" for k,v in sorted(mega["mega_pool_counts"].items()))+". Tahmin üstünlüğü henüz doğrulanmadı.")
+                st.caption(f"MEGA: arşivde erişilebilir {mega['mega_training_draws']} gerçek çekiliş · ardışık çekilişlerde gözlenen en yüksek ortaklık {mega['mega_observed_consecutive_max']}/20 · 190 ikili ve 1140 üçlü/çekiliş · Havuz: "+", ".join(f"H{k}: {v}" for k,v in sorted(mega["mega_pool_counts"].items()))+". Tahmin üstünlüğü henüz doğrulanmadı.")
                 result["mega"]=mega["mega"]
                 result["mega_training_draws"]=mega["mega_training_draws"]
         except Exception as exc:
