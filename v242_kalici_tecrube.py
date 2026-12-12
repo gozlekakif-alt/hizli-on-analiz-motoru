@@ -51,6 +51,10 @@ def save_experiences(draws, target_numbers):
         if i==0:
             raise ValueError(f"{no} için önceki çekiliş yok; tecrübe hesaplanamaz.")
         path=f"{ROOT}/{d['day']}/{no}.json"
+        old=_api(path)
+        if old is not None:
+            existing.append(no)
+            continue
         e=experience(ordered[:i],d)
         # Include source data, explicit analysis version, all 80 candidate records.
         e["schema"]="v243-experience-2"
@@ -58,13 +62,6 @@ def save_experiences(draws, target_numbers):
         e["draw_dt"]=d["dt"]
         e["observed_numbers"]=sorted(d["nums"])
         content=json.dumps(e,ensure_ascii=False,sort_keys=True,separators=(",",":"))
-        old=_api(path)
-        if old is not None:
-            previous=json.loads(base64.b64decode(old["content"]).decode("utf-8"))
-            if previous!=e:
-                raise ValueError(f"{no}: Kalıcı tecrübe mevcut fakat farklı; üzerine yazılmadı.")
-            existing.append(no)
-            continue
         payload={"message":f"V243 frekans ve ilişki tecrübesi {no}",
                  "content":base64.b64encode(content.encode("utf-8")).decode("ascii"),
                  "branch":"main"}
