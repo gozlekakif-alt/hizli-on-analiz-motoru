@@ -6486,6 +6486,71 @@
       "position_transition": -0.00146441
     },
     "training_targets": 24,
+    "status": "scored",
+    "pink_hits": 2,
+    "yellow_hits": 0,
+    "pink_hit_numbers": [
+      4,
+      28
+    ],
+    "yellow_hit_numbers": [],
+    "result_dt": "2026-12-12T16:02"
+  },
+  {
+    "model": "V243",
+    "source_no": 74998,
+    "source_dt": "2026-12-12T16:57",
+    "target_no": 74999,
+    "created_utc": "2026-12-12T14:13:47.760413+00:00",
+    "pink": [
+      7,
+      12,
+      20,
+      23,
+      35,
+      48,
+      58,
+      64,
+      69,
+      76
+    ],
+    "yellow": [
+      24,
+      25,
+      32,
+      39,
+      41,
+      45,
+      51,
+      52,
+      67,
+      80
+    ],
+    "model_weights": {
+      "short": 0.10219745,
+      "hour": 0.09810824,
+      "three_hour": 0.09366655,
+      "day": 0.09718525,
+      "long": 0.10979943,
+      "pair": 0.09653216,
+      "triple": 0.09025155,
+      "gap": 0.1160212,
+      "frequency_context": 0.09554002,
+      "position_transition": 0.10069814
+    },
+    "model_skill": {
+      "short": 0.00877789,
+      "hour": 0.00197201,
+      "three_hour": -0.00574969,
+      "day": 0.00039661,
+      "long": 0.020736,
+      "pair": -0.00072718,
+      "triple": -0.01193975,
+      "gap": 0.02992226,
+      "frequency_context": -0.00244902,
+      "position_transition": 0.00631466
+    },
+    "training_targets": 24,
     "status": "pending"
   }
 ]
