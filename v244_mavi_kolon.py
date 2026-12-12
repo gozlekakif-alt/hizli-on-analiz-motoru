@@ -29,10 +29,12 @@ def blue_forecast(history, base, records):
         n,h=stats[key]
         # Bayesian shrinkage: 40 baseline-equivalent observations.
         return (h+10)/(n+40)-.25
-    pools=frozen_pools(history, "NEXT_HOUR" if history[-1]["dt"].endswith(":57") else history[-1]["dt"])
+    # Match the existing hourly-frozen V243 pools exactly.
+    pools=base["pools"]
     loc={n:(pi+1,pos+1) for pi,p in enumerate(pools) for pos,n in enumerate(p)}
     previous=set(history[-1]["nums"])
     scores={}
+    base_ranks={n:i/79 for i,n in enumerate(sorted(range(1,81),key=lambda n:float(base["score"][n])))}
     for n in range(1,81):
         pool,pos=loc[n]
         repeat=n in previous
@@ -42,11 +44,17 @@ def blue_forecast(history, base, records):
                   +.20*adjustment(("repeat",repeat))
                   +.15*adjustment(("pool_repeat",pool,repeat))
                   +.10*adjustment(("band",(n-1)//10+1)))
-        scores[n]=.80*float(base["score"][n])+.20*(.5+evidence)
+        # Normalise V243 scores to prevent the old model dominating blue.
+        scores[n]=.45*base_ranks[n]+.55*(.5+evidence)
     # Allow dynamic pool quotas, cap 4 per pool for diversity, same as V243.
     chosen=[];counts=Counter()
+    pink=set(base["pink"]);yellow=set(base["yellow"])
     for _ in range(10):
         candidates=[n for n in range(1,81) if n not in chosen and counts[loc[n][0]]<4]
+        # Allow shared selections, but ensure blue cannot clone pink or yellow.
+        eligible=[n for n in candidates if (n not in pink or len(pink.intersection(chosen))<5)
+                  and (n not in yellow or len(yellow.intersection(chosen))<6)]
+        if eligible: candidates=eligible
         n=max(candidates,key=lambda n:(scores[n]-.035*counts[loc[n][0]],-n))
         chosen.append(n)
         counts[loc[n][0]]+=1
