@@ -163,6 +163,19 @@ def live_brain(history):
         result=ai_forecast(history)
         st.write("**🩷 Pembe:**"," · ".join(f"{n:02d}" for n in result["pink"]))
         st.write("**💛 Sarı:**"," · ".join(f"{n:02d}" for n in result["yellow"]))
+        # Blue is trained exclusively on historical completed tests.
+        try:
+            from v243_toplu_ogrenme import _read as read_batch_tests
+            from v244_mavi_kolon import blue_forecast
+            completed_tests,_=read_batch_tests()
+            blue=blue_forecast(history,result,completed_tests)
+            if blue:
+                st.markdown("**💙 Mavi (V244 deneysel):** "+" · ".join(f"{n:02d}" for n in blue["blue"]))
+                st.caption(f"Mavi: {blue['training_tests']} önceki geçmiş testi · Havuz seçimi: "+", ".join(f"H{k}: {v}" for k,v in sorted(blue["pool_counts"].items()))+". Başarı avantajı henüz doğrulanmadı.")
+                result["blue"]=blue["blue"]
+                result["blue_training_tests"]=blue["training_tests"]
+        except Exception as exc:
+            st.warning(f"Mavi kolon geçmiş hafızası okunamadı: {exc}")
         st.caption(f"Model: V243 · Önceki {result['tested']} çekiliş üzerinden uyarlama · 10 uzman.")
         st.dataframe([{"Uzman":k,"Ağırlık":round(v,4),"Geçmiş performans farkı":round(result["skill"][k],4)}
                       for k,v in result["weights"].items()],hide_index=True,use_container_width=True)
