@@ -44,6 +44,9 @@ def _sync_journal_once(history,prediction):
             hit=set(actual[target]["nums"])
             entry["pink_hits"]=len(hit.intersection(entry["pink"]))
             entry["yellow_hits"]=len(hit.intersection(entry["yellow"]))
+            if entry.get("blue"):
+                entry["blue_hits"]=len(hit.intersection(entry["blue"]))
+                entry["blue_hit_numbers"]=sorted(hit.intersection(entry["blue"]))
             entry["pink_hit_numbers"]=sorted(hit.intersection(entry["pink"]))
             entry["yellow_hit_numbers"]=sorted(hit.intersection(entry["yellow"]))
             entry["status"]="scored"
@@ -59,6 +62,8 @@ def _sync_journal_once(history,prediction):
                         "source_dt":latest["dt"],"target_no":target,
                         "created_utc":datetime.now(timezone.utc).isoformat(),
                         "pink":prediction["pink"],"yellow":prediction["yellow"],
+                        "blue":prediction.get("blue",[]),
+                        "blue_training_tests":int(prediction.get("blue_training_tests",0)),
                         "model_weights":{k:round(float(v),8) for k,v in prediction.get("weights",{}).items()} if isinstance(prediction.get("weights"),dict) else {},
                         "model_skill":{k:round(float(v),8) for k,v in prediction.get("skill",{}).items()} if isinstance(prediction.get("skill"),dict) else {},
                         "training_targets":int(prediction.get("tested",0)),
