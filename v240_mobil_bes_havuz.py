@@ -176,6 +176,16 @@ def live_brain(history):
                 result["blue_training_tests"]=blue["training_tests"]
         except Exception as exc:
             st.warning(f"Mavi kolon geçmiş hafızası okunamadı: {exc}")
+        try:
+            from v245_kirmizi_kolon import red_forecast
+            red=red_forecast(history,result)
+            if red:
+                st.markdown("**❤️ Kırmızı (V245 · gerçek 20 sayı hafızası):** "+" · ".join(f"{n:02d}" for n in red["red"]))
+                st.caption(f"Kırmızı: {red['red_training_draws']} önceki gerçek çekilişin 80 sayı sonucu · Havuz: "+", ".join(f"H{k}: {v}" for k,v in sorted(red["red_pool_counts"].items()))+". Geçmiş öğrenme tahmin üstünlüğü kanıtlamaz.")
+                result["red"]=red["red"]
+                result["red_training_draws"]=red["red_training_draws"]
+        except Exception as exc:
+            st.warning(f"Kırmızı kolon oluşturulamadı: {exc}")
         st.caption(f"Model: V243 · Önceki {result['tested']} çekiliş üzerinden uyarlama · 10 uzman.")
         st.dataframe([{"Uzman":k,"Ağırlık":round(v,4),"Geçmiş performans farkı":round(result["skill"][k],4)}
                       for k,v in result["weights"].items()],hide_index=True,use_container_width=True)
