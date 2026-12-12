@@ -5,6 +5,20 @@ Performance is measured by chronological walk-forward testing; no guarantee of a
 from collections import Counter
 from itertools import combinations
 from math import exp
+from functools import lru_cache
+
+# Reuse expensive expert evaluations shared by consecutive walk-forward targets.
+# The cache is bounded; input history is immutable draw content, not a mutable list.
+_EXPERT_CACHE = {}
+_EXPERT_CACHE_LIMIT = 96
+
+def _expert_cached(history):
+    key=(len(history),tuple((d["no"],d["dt"],tuple(d["nums"])) for d in history[-72:]))
+    if key not in _EXPERT_CACHE:
+        if len(_EXPERT_CACHE)>=_EXPERT_CACHE_LIMIT:
+            _EXPERT_CACHE.pop(next(iter(_EXPERT_CACHE)))
+        _EXPERT_CACHE[key]=expert_scores(history)
+    return _EXPERT_CACHE[key]
 from ogrenen_beyin_v242 import validate
 
 WINDOWS=(3,6,12,36,72)
@@ -122,7 +136,7 @@ def learn_weights(history,window=24,min_train=24):
     tested=0
     start=max(min_train,len(history)-window)
     for i in range(start,len(history)):
-        e=expert_scores(history[:i])
+        e=_expert_cached(history[:i])
         hit=set(history[i]["nums"])
         for name in EXPERTS:
             # Compare mean selected-score against mean of all 80 (zero-sum calibration).
@@ -138,7 +152,7 @@ def learn_weights(history,window=24,min_train=24):
 
 def forecast(history):
     if not history:return None
-    features=expert_scores(history)
+    features=_expert_cached(history)
     weights,skill,tested=learn_weights(history)
     scores={n:sum(weights[k]*features[k][n] for k in EXPERTS) for n in range(1,81)}
     # Pool positions are computed from prior 72 completed draws.
