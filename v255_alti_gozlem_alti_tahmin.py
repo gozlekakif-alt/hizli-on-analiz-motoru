@@ -10,6 +10,9 @@ from v11_arastirma import read_draws
 
 st.set_page_config(page_title="V255 | 6 Gözlem 6 Tahmin",layout="wide")
 st.title("V255 · İlk 6 gözlem / Son 6 pembe-sarı tahmin")
+st.page_link("pages/256_Cekilis_Yukle_1_6_12.py",label="Çekiliş yükle: tek tek / 6 / 12",icon="📥")
+if st.button("GitHub verilerini yeniden yükle"):
+    st.rerun()
 st.caption("72 gerçek çekilişlik V247 havuzu: :02 öncesinde hesaplanır ve 12 çekiliş sabit kalır. Yalnızca :32, :37, :42, :47, :52, :57 için 10'ar sayı seçilir.")
 upload=st.file_uploader("TXT arşivini yükle",type=["txt"])
 if upload:
