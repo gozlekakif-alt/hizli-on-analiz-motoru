@@ -93,5 +93,57 @@ else:
             st.dataframe([{"Çekiliş":x["no"],"Tarih/saat":x["dt"],"Sayı":len(x["nums"])} for x in parsed],hide_index=True)
         except Exception as exc:st.error(f"Kayıt yapılamadı: {exc}")
 
+
+st.divider()
+st.subheader("İlk 3 ve ilk 6 çekiliş · 80 sayının tamamı")
+st.caption("Bu bölüm GitHub arşivindeki son saatten beslenir. Gelenler ve gelmeyenler ayrı gösterilir; saat içindeki eksik çekilişler otomatik tamamlanmış sayılmaz.")
+try:
+    saved_text,_=read_remote()
+    archive,archive_errors=read_draws(saved_text)
+    if archive_errors:st.warning(f"Arşivde {len(archive_errors)} geçersiz kayıt var.")
+    if archive:
+        byhour={}
+        for draw in archive:
+            dt=datetime.fromisoformat(draw["dt"])
+            key=dt.strftime("%Y-%m-%d %H")
+            byhour.setdefault(key,{})[dt.minute]=set(draw["nums"])
+        # Prefer most recent hour with observation data.
+        candidates=[h for h,items in byhour.items() if any(m in items for m in (2,7,12,17,22,27))]
+        if candidates:
+            default=candidates[-1]
+            selected=st.selectbox("İncelenecek saat",list(reversed(candidates[-48:])),key="v256_hour")
+            d=byhour[selected]
+            first=(2,7,12)
+            six=(2,7,12,17,22,27)
+            st.write("İlk üçlü kayıt:",", ".join(f":{m:02d}" for m in first if m in d) or "Henüz yok")
+            st.write("İlk altılı kayıt:",", ".join(f":{m:02d}" for m in six if m in d) or "Henüz yok")
+            for title,slots in (("İlk 3 çekiliş",first),("İlk 6 çekiliş",six)):
+                available=[m for m in slots if m in d]
+                st.markdown("#### "+title)
+                if len(available)<len(slots):
+                    st.info(f"{len(available)}/{len(slots)} çekiliş kayıtlı. Eksik: "+", ".join(f":{m:02d}" for m in slots if m not in d))
+                counts={n:sum(n in d[m] for m in available) for n in range(1,81)}
+                arrived=[n for n in range(1,81) if counts[n]>0]
+                missing=[n for n in range(1,81) if counts[n]==0]
+                a,b=st.columns(2)
+                a.metric("Gelen farklı sayı",len(arrived))
+                b.metric("Hiç gelmeyen sayı",len(missing))
+                st.markdown("**Gelen sayılar:** "+(", ".join(map(str,arrived)) if arrived else "Yok"))
+                st.markdown("**Çıkmayan sayılar:** "+(", ".join(map(str,missing)) if missing else "Yok"))
+                table=[{"Sayı":n,"Geliş":counts[n],"Durum":"Geldi" if counts[n] else "Çıkmadı",
+                        "İlk 3":sum(n in d[m] for m in first if m in d),
+                        "İkinci 3":sum(n in d[m] for m in (17,22,27) if m in d)}
+                       for n in range(1,81)]
+                st.dataframe(table,hide_index=True,use_container_width=True,height=260)
+                for k in range(len(available)+1):
+                    group=[n for n in range(1,81) if counts[n]==k]
+                    if group:
+                        with st.expander(f"{k} kez gelenler · {len(group)} sayı",expanded=(k==0)):
+                            st.write(", ".join(map(str,group)))
+        else:st.info("Arşivde :02–:27 arasında çekiliş bulunamadı.")
+    else:st.info("GitHub arşivi boş.")
+except Exception as exc:
+    st.warning(f"Canlı arşiv okunamadı: {exc}. Streamlit Secrets GITHUB_TOKEN ayarını kontrol et.")
+
 st.divider()
 st.caption("GitHub'a yazmak için Streamlit Secrets içinde GITHUB_TOKEN bulunmalı. Kayıt başarısızsa veri kaydedildi sayılmaz. Aynı çekilişin farklı sonucu arşivde varsa mevcut kayıt korunur.")
