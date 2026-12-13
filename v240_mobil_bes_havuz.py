@@ -49,26 +49,33 @@ def parse_pasted(text):
     return parsed,errors
 
 st.subheader("Yeni çekiliş ekleme")
-st.caption("İki bölümden birine Milli Piyango metnini aynen yapıştır. 'Detaylar' satırları otomatik temizlenir.")
+st.caption("Tek, 6 veya 12 çekilişi Milli Piyango metninden yapıştır. Detaylar satırları temizlenir.")
 if "added_draw_lines" not in st.session_state:
     st.session_state.added_draw_lines={}
 # Clear the relevant input before widgets are created on the next rerun.
 if st.session_state.pop("_clear_single_after_save",False):
     st.session_state["single_input"]=""
+if st.session_state.pop("_clear_six_after_save",False):
+    st.session_state["six_input"]=""
 if st.session_state.pop("_clear_bulk_after_save",False):
     st.session_state["bulk_input"]=""
-tab_one,tab_twelve=st.tabs(["Tek çekiliş yükle","12 çekiliş / toplu yükle"])
+tab_one,tab_six,tab_twelve=st.tabs(["Tek çekiliş yükle","6 çekiliş yükle","12 çekiliş / toplu yükle"])
 with tab_one:
     single_text=st.text_area("Tek çekilişi yapıştır",height=210,key="single_input",
         placeholder="Çekiliş no:74700\n11.12.2026-10:12\n1\n3\n...")
     single_add=st.button("Tek çekilişi kontrol et ve ekle",type="primary",key="single_add")
+with tab_six:
+    six_text=st.text_area("6 çekilişi yapıştır (en yeniden en eskiye olabilir)",height=290,key="six_input",
+        placeholder="Çekiliş no:74697\\n11.12.2026-09:57\\n1\\n...\\nDetaylar\\nÇekiliş no:74696...")
+    six_add=st.button("6 çekilişi kontrol et ve ekle",type="primary",key="six_add")
 with tab_twelve:
     bulk_text=st.text_area("12 çekilişi yapıştır (en yeniden en eskiye olabilir)",height=290,key="bulk_input",
         placeholder="Çekiliş no:74697\n11.12.2026-09:57\n1\n...\nDetaylar\nÇekiliş no:74696...")
     bulk_add=st.button("12 çekilişi kontrol et ve ekle",type="primary",key="bulk_add")
-if single_add or bulk_add:
-    parsed,errors=parse_pasted(single_text if single_add else bulk_text)
+if single_add or six_add or bulk_add:
+    parsed,errors=parse_pasted(single_text if single_add else six_text if six_add else bulk_text)
     if single_add and len(parsed)!=1:errors.append("Tek çekiliş bölümüne tam bir çekiliş gir.")
+    if six_add and len(parsed)!=6:errors.append("6 çekiliş bölümünde tam 6 geçerli çekiliş olmalı.")
     if bulk_add and len(parsed)!=12:errors.append("Toplu bölümde tam 12 geçerli çekiliş olmalı.")
     if errors:
         for e in errors:st.error(e)
@@ -90,7 +97,7 @@ if single_add or bulk_add:
                 st.session_state["_auto_batch_targets"]=targets
             st.session_state.added_draw_lines={}
             st.session_state["_save_notice"]=f"{len(parsed)} çekiliş GitHub'a kalıcı kaydedildi."
-            st.session_state["_clear_single_after_save" if single_add else "_clear_bulk_after_save"]=True
+            st.session_state["_clear_single_after_save" if single_add else "_clear_six_after_save" if six_add else "_clear_bulk_after_save"]=True
             st.rerun()
         except Exception as exc:
             st.error(f"Çekiliş arşivi veya V242 tecrübe kaydı tamamlanamadı: {exc}")
@@ -148,6 +155,44 @@ if draws and st.button("Son 12 çekilişin eksik V242 hafıza kayıtlarını tam
     except Exception as exc:
         st.error(f"V242 hafıza tamamlama başarısız: {exc}")
 st.metric("Yeni arşivde kayıtlı çekiliş",len(draws))
+
+st.divider()
+st.subheader("İlk 3 ve ilk 6 çekiliş: gelenler / gelmeyenler")
+by_hour={}
+for d in draws:
+    dt=datetime.fromisoformat(d["dt"])
+    if dt.minute in (2,7,12,17,22,27):
+        by_hour.setdefault(dt.strftime("%Y-%m-%d %H"),{})[dt.minute]=set(d["nums"])
+if by_hour:
+    hours=sorted(by_hour,reverse=True)
+    chosen_hour=st.selectbox("Gözlem yapılacak saat",hours[:72],key="v240_six_hour")
+    observed=by_hour[chosen_hour]
+    for label,slots in (("İlk 3 çekiliş",(2,7,12)),("İlk 6 çekiliş",(2,7,12,17,22,27))):
+        st.markdown("### "+label)
+        available=[m for m in slots if m in observed]
+        if len(available)!=len(slots):
+            st.info(f"{len(available)}/{len(slots)} kayıt var; eksik çekilişler sıfır sayılmadı.")
+        counts={n:sum(n in observed[m] for m in available) for n in range(1,81)}
+        arrived=[n for n in range(1,81) if counts[n]>0]
+        absent=[n for n in range(1,81) if counts[n]==0]
+        c1,c2=st.columns(2)
+        c1.metric("Gelen farklı sayı",len(arrived))
+        c2.metric("Henüz gelmeyen sayı",len(absent))
+        st.write("**Gelen:**",", ".join(map(str,arrived)) if arrived else "Yok")
+        st.write("**Gelmeyen:**",", ".join(map(str,absent)) if absent else "Yok")
+        st.dataframe([{"Sayı":n,"Geliş":counts[n],
+                       "İlk 3":sum(n in observed[m] for m in (2,7,12) if m in observed),
+                       "İkinci 3":sum(n in observed[m] for m in (17,22,27) if m in observed),
+                       "Durum":"Geldi" if counts[n] else "Gelmedi"} for n in range(1,81)],
+                     hide_index=True,use_container_width=True,height=280)
+        for k in range(len(available)+1):
+            group=[n for n in range(1,81) if counts[n]==k]
+            if group:
+                with st.expander(f"{k} kez gelen {len(group)} sayı",expanded=(k==0)):
+                    st.write(", ".join(map(str,group)))
+else:
+    st.info("İlk altılı saat çekilişleri henüz arşivde yok.")
+
 
 def live_brain(history):
     """V242: experience-informed coupons; strictly past-only predictions."""
