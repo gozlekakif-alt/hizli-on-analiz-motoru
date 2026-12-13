@@ -93,7 +93,7 @@ if single_add or six_add or bulk_add:
             st.session_state["_memory_notice"]=(len(result["created"]),len(result["existing"]))
             # Run the chronological test after archive/memory writes have succeeded.
             # A failed test must never roll back a successfully saved draw.
-            if bulk_add:
+            if bulk_add or six_add or single_add:
                 st.session_state["_auto_batch_targets"]=targets
             st.session_state.added_draw_lines={}
             st.session_state["_save_notice"]=f"{len(parsed)} çekiliş GitHub'a kalıcı kaydedildi."
@@ -114,15 +114,18 @@ if st.session_state.added_draw_lines:
 # If interrupted, completed targets remain in GitHub and can be resumed.
 if st.session_state.get("_auto_batch_targets"):
     targets=st.session_state["_auto_batch_targets"]
-    st.subheader("💙 V243 · 12 çekiliş sıralı öğrenme testi")
+    st.subheader("💙 V243 + V258 · Çekiliş bazında öğrenme")
     st.caption("Her hedef yalnızca önceki çekilişlerle tahmin edilir. Bunlar geçmişe dönük simülasyonlardır, önceden kaydedilmiş kupon değildir.")
     try:
         from v243_toplu_ogrenme import test_batch,blue_evidence
+        from v258_saatlik_ogrenme import save_hourly
         source,_=read_remote()
         chronological,_=read_draws(source)
         with st.spinner("12 çekiliş sırayla test ediliyor; ilk işlem uzun sürebilir..."):
             bar=st.progress(0.0)
             trials=test_batch(chronological,targets,progress=bar.progress)
+            hourly=save_hourly(chronological,targets)
+        st.success("V258 saatlik hafıza: {} yeni, {} mevcut; {} uygun hedef çekiliş.".format(len(hourly["created"]),len(hourly["existing"]),hourly["eligible"]))
         if trials:
             st.success(f"{len(trials)} çekilişin kronolojik testi kaydedildi.")
             st.write(f"🩷 Pembe: {sum(x['pink_hits'] for x in trials)/len(trials):.2f}/10 · 💛 Sarı: {sum(x['yellow_hits'] for x in trials)/len(trials):.2f}/10 · Rastgele beklenti: 2.50/10")
@@ -132,7 +135,7 @@ if st.session_state.get("_auto_batch_targets"):
     except Exception as exc:
         st.error(f"Arşiv kayıtlı; sıralı test tamamlanamadı: {exc}")
         st.warning("Yeniden denemek için aşağıdaki düğmeyi kullan. Tamamlanan testler GitHub'da korunur.")
-        if st.button("12 çekiliş testini yeniden dene"):
+        if st.button("Çekiliş öğrenmesini yeniden dene"):
             st.rerun()
 
 base_draws,base_bad=read_draws(raw)
