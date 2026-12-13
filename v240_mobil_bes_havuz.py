@@ -682,3 +682,33 @@ if not summary.empty:
         all_candidates.to_csv(index=False).encode("utf-8-sig"),
         f"hedef_80_aday_{day}.csv",mime="text/csv")
     st.warning("Bu tablolar gozlemseldir; gelecekteki 20 sayiyi onceden bildigimiz anlamina gelmez.")
+
+
+# V260: independent H0-H5 research (not the legacy 16-number H1-H5 pools).
+st.divider()
+st.subheader("🔬 V260 · H0 hedef / H1–H5 önceki 5 çekiliş")
+st.caption("Buradaki H1–H5, eski 16'lık havuzlar DEĞİL; hedefin hemen öncesindeki 5 gerçek 20 sayılık çekiliştir.")
+try:
+    from v260_h0_h5_arastirma import ordered_valid, backtest, next_predictions
+    import pandas as pd
+    research_draws=ordered_valid(draws)
+    report=backtest(research_draws,min_train=120,limit=120)
+    st.write("Kronolojik uygun hedef:",report["total"],"· Kör geçmiş testi:",report["tested"])
+    if report["tested"]:
+        st.dataframe(pd.DataFrame(report["summary"]),hide_index=True,use_container_width=True)
+        st.caption("20 sayılık rastgele tahmin beklentisi: 5/20. Bu geçmişe dönük ileri-yürüyüş testidir; canlı ön-kayıt değildir.")
+        st.dataframe(pd.DataFrame(report["rows"]).tail(24),hide_index=True,use_container_width=True)
+        st.download_button("H0–H5 tüm testleri CSV indir",
+            pd.DataFrame(report["rows"]).to_csv(index=False).encode("utf-8-sig"),
+            "v260_h0_h5_geriye_donuk_test.csv",mime="text/csv")
+    else:
+        st.info("En az 121 kesintisiz değerlendirilebilir hedef gerekli.")
+    proposed=next_predictions(research_draws,min_train=120)
+    if proposed:
+        st.write("**Bir sonraki H0 adayı:**",proposed["next_no"],
+                 "· Arşivdeki son çekiliş:",proposed["after"])
+        st.warning("Bu tahminler sayfa açıldığında hesaplanır; henüz çekiliş öncesi GitHub'a mühürlenmiş canlı tahmin değildir. Arşiv güncel değilse gerçek sıradaki çekiliş olmayabilir.")
+        for model,numbers in proposed["models"].items():
+            st.write("**"+model+"**",", ".join(map(str,sorted(numbers))))
+except Exception as exc:
+    st.error("V260 araştırma paneli çalıştırılamadı: "+str(exc))
