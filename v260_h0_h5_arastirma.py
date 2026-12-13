@@ -36,34 +36,27 @@ def sample(draws,i):
             "actual":actual,"overlap":[len(actual & p["nums"]) for p in previous],
             "union":len(actual & set().union(*(p["nums"] for p in previous)))}
 
-def _score(mask,model,training):
-    # Smoothed probability estimates: sparse patterns shrink to chance (0.25).
-    if model=="frequency":
-        return mask.bit_count()
-    if model=="recency":
-        return sum((6-j)*bool(mask&(1<<j)) for j in range(5))
-    if model=="mask":
-        group=mask
-    elif model=="pair":
-        group=(mask.bit_count(),bool(mask&1),bool(mask&2))
-    else:
-        group=mask.bit_count()
-    hits=0;seen=0
+def predict(masks,training,model="frequency",count=20):
+    """Pre-aggregate historical groups once; O(training * 80), not per candidate."""
+    if model in ("frequency","recency"):
+        score=lambda m: (m.bit_count() if model=="frequency" else
+                         sum((6-j)*bool(m&(1<<j)) for j in range(5)))
+        return sorted(range(1,81),key=lambda n:(-score(masks[n]),n))[:count]
+    def group(m):
+        if model=="mask":return m
+        if model=="pair":return (m.bit_count(),bool(m&1),bool(m&2))
+        return m.bit_count()
+    counts=defaultdict(lambda:[0,0])
     for record in training:
         for n in range(1,81):
-            m=record["masks"][n]
-            k=m if model=="mask" else ((m.bit_count(),bool(m&1),bool(m&2)) if model=="pair" else m.bit_count())
-            if k==group:
-                seen+=1
-                hits+=int(n in record["actual"])
+            z=counts[group(record["masks"][n])]
+            z[0]+=int(n in record["actual"])
+            z[1]+=1
     alpha=400 if model=="mask" else 150
-    return (hits+alpha*0.25)/(seen+alpha)
-
-def predict(masks,training,model="frequency",count=20):
-    # Scores depend ONLY on preceding historical targets and H1..H5.
-    distinct=set(masks[1:])
-    scores={m:_score(m,model,training) for m in distinct}
-    return sorted(range(1,81),key=lambda n:(-scores[masks[n]],n))[:count]
+    def score(n):
+        hit,seen=counts[group(masks[n])]
+        return (hit+alpha*.25)/(seen+alpha)
+    return sorted(range(1,81),key=lambda n:(-score(n),n))[:count]
 
 def backtest(draws,min_train=120,limit=120):
     valid=[r for i in range(len(draws)) if (r:=sample(draws,i)) is not None]
