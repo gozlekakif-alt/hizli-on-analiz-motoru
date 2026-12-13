@@ -194,6 +194,118 @@ else:
     st.info("İlk altılı saat çekilişleri henüz arşivde yok.")
 
 
+
+# V257: First-six -> last-six behaviour, exact first arrival, frozen pool and cell.
+st.divider()
+st.subheader("V257 · İlk 6 çekilişten son 6 çekilişe sayı yolculuğu")
+st.caption("İlk yarı :02–:27, ikinci yarı :32–:57. Her sayı için hangi çekilişte geldiği, ilk geri dönüş zamanı ve saat başında dondurulmuş H1–H5 / hücre konumu.")
+OBS=(2,7,12,17,22,27)
+LATE=(32,37,42,47,52,57)
+chron=sorted(draws,key=lambda d:datetime.fromisoformat(d["dt"]))
+by_hour_v257={}
+for idx,draw in enumerate(chron):
+    when_v=datetime.fromisoformat(draw["dt"])
+    hk=when_v.strftime("%Y-%m-%d %H")
+    by_hour_v257.setdefault(hk,{})[when_v.minute]=(idx,draw)
+candidate_hours=[h for h,records in by_hour_v257.items() if any(m in records for m in OBS)]
+if candidate_hours:
+    selected_v257=st.selectbox("İncelenecek saat (V257)",sorted(candidate_hours,reverse=True)[:120],key="v257_hour")
+    records=by_hour_v257[selected_v257]
+    first_available=[m for m in OBS if m in records]
+    late_available=[m for m in LATE if m in records]
+    if len(first_available)!=6:
+        st.warning("İlk altı çekiliş tamamlanmadı: "+", ".join(f":{m:02d}" for m in OBS if m not in records))
+    if len(late_available)!=6:
+        st.info("İkinci altı çekilişte henüz bulunmayanlar: "+", ".join(f":{m:02d}" for m in LATE if m not in records))
+    # Only create a pool if :02 exists and 72 actual draws precede it.
+    pools_v=None
+    if 2 in records:
+        first_idx=records[2][0]
+        if first_idx>=72:
+            previous=chron[first_idx-72:first_idx]
+            # Avoid building 72-draw pool across missing draw numbers.
+            prev_ids=[int(d["no"]) for d in previous]
+            current_id=int(records[2][1]["no"])
+            if all(prev_ids[j]+1==prev_ids[j+1] for j in range(71)) and prev_ids[-1]+1==current_id:
+                freq=Counter(n for d in previous for n in d["nums"])
+                ranked=sorted(range(1,81),key=lambda n:(-freq[n],n))
+                pools_v=[ranked[j:j+16] for j in range(0,80,16)]
+            else:
+                st.warning("Önceki 72 çekilişte numara boşluğu var; havuz konumu doğrulanmadan gösterilmeyecek.")
+        else:
+            st.warning("Saat başında havuz oluşturmak için en az 72 önceki çekiliş gerekli.")
+    else:
+        st.warning(":02 çekilişi bulunmadığı için saatlik sabit havuz belirlenemedi.")
+    cell_map={n:(pi+1,ci+1) for pi,pool in enumerate(pools_v or []) for ci,n in enumerate(pool)}
+    hitsets={m:set(records[m][1]["nums"]) for m in records}
+    rows_v=[]
+    for n in range(1,81):
+        first_hits=[m for m in OBS if m in hitsets and n in hitsets[m]]
+        late_hits=[m for m in LATE if m in hitsets and n in hitsets[m]]
+        pool,cell=cell_map.get(n,(None,None))
+        rows_v.append({
+            "Sayı":n,"İlk 6 geliş":len(first_hits),"İlk 6 dakikalar":", ".join(f":{m:02d}" for m in first_hits) or "—",
+            "İlk 3":sum(m in first_hits for m in OBS[:3]),
+            "İkinci 3":sum(m in first_hits for m in OBS[3:]),
+            "Son 6 geliş":len(late_hits),"Son 6 dakikalar":", ".join(f":{m:02d}" for m in late_hits) or "—",
+            "Son 6 ilk görünme":f":{late_hits[0]:02d}" if late_hits else "Henüz yok",
+            "Havuz":f"H{pool}" if pool else "Belirsiz",
+            "Hücre":cell if cell else "—",
+            "Durum":"İlk 6'da yok → son 6'da geldi" if not first_hits and late_hits else
+                    "İlk 6'da yok → henüz gelmedi" if not first_hits else
+                    "İlk 6'dan devam" if late_hits else "İlk 6'da var → son 6'da henüz yok"
+        })
+    import pandas as pd
+    frame_v=pd.DataFrame(rows_v)
+    no_first=[x for x in rows_v if x["İlk 6 geliş"]==0]
+    came_later=[x for x in no_first if x["Son 6 geliş"]>0]
+    c1,c2,c3=st.columns(3)
+    c1.metric("İlk 6'da hiç çıkmayan",len(no_first))
+    c2.metric("Son 6'da görünen (ilk 6'da yoktu)",len(came_later))
+    c3.metric("Henüz görünmeyen",len(no_first)-len(came_later))
+    st.markdown("#### İlk 6'da hiç çıkmayanların ilk geliş zamanı")
+    arrival=[]
+    for m in LATE:
+        members=[x for x in came_later if x["Son 6 ilk görünme"]==f":{m:02d}"]
+        arrival.append({"Çekiliş":f":{m:02d}","İlk kez görünen":len(members),
+                        "Sayılar":", ".join(str(x["Sayı"]) for x in members) or "—",
+                        "Havuz/hücre":", ".join(f'{x["Sayı"]}: {x["Havuz"]}/{x["Hücre"]}' for x in members) or "—",
+                        "Kayıt":"Var" if m in records else "Henüz yüklenmedi"})
+    st.dataframe(pd.DataFrame(arrival),hide_index=True,use_container_width=True)
+    st.markdown("#### 1–6. çekilişin her birindeki sayıların ikinci yarıya devamı")
+    continued=[]
+    for m in OBS:
+        if m not in hitsets:
+            continued.append({"İlk çekiliş":f":{m:02d}","İlk 20 sayı":"Yüklenmedi","Son 6'da görünen":"—","Son 6'da görünmeyen":"—","Görünme havuzları":"—"})
+            continue
+        start=hitsets[m]
+        carried=sorted(n for n in start if any(n in hitsets[x] for x in late_available))
+        notyet=sorted(start-set(carried))
+        continued.append({"İlk çekiliş":f":{m:02d}",
+                          "İlk 20 sayı":", ".join(map(str,sorted(start))),
+                          "Son 6'da görünen":", ".join(map(str,carried)) or "—",
+                          "Son 6'da görünmeyen":", ".join(map(str,notyet)) or "—",
+                          "Görünme havuzları":", ".join(f'{n}:H{cell_map[n][0]}/{cell_map[n][1]}' for n in carried if n in cell_map) or "—"})
+    st.dataframe(pd.DataFrame(continued),hide_index=True,use_container_width=True)
+    st.markdown("#### 80 sayının tam hareket kaydı")
+    st.dataframe(frame_v,hide_index=True,use_container_width=True,height=460)
+    st.download_button("V257 saat hareket kaydını indir",frame_v.to_csv(index=False).encode("utf-8-sig"),
+                       "v257_saat_hareket.csv","text/csv",key="v257_export")
+    st.markdown("#### Son altı çekilişte hangi havuz ve hücreler isabet aldı?")
+    pool_rows=[]
+    for m in LATE:
+        if m not in hitsets:continue
+        for pi in range(1,6):
+            members=[n for n in hitsets[m] if n in cell_map and cell_map[n][0]==pi]
+            pool_rows.append({"Çekiliş":f":{m:02d}","Havuz":f"H{pi}","İsabet":len(members),
+                              "Sayı / hücre":", ".join(f'{n} ({cell_map[n][1]})' for n in sorted(members)) or "—",
+                              "İlk 6'da hiç çıkmamış":", ".join(map(str,sorted(n for n in members if n in {x["Sayı"] for x in no_first}))) or "—"})
+    if pool_rows:
+        st.dataframe(pd.DataFrame(pool_rows),hide_index=True,use_container_width=True)
+    st.caption("Gözlemler yalnızca yüklenmiş gerçek çekilişlere dayanır. Eksik son-altılı sonuçlar 'gelmedi' sayılmaz. Geçmiş devam davranışı tahmin üstünlüğü kanıtlamaz.")
+else:
+    st.info("Saat bazlı çekiliş verisi bulunamadı.")
+
 def live_brain(history):
     """V242: experience-informed coupons; strictly past-only predictions."""
     from v242_kolon_motoru import forecast, backtest, EXPERTS
