@@ -85,14 +85,14 @@ def scan(rows,minimum,maxdepth,limit):
     return pd.DataFrame([r[2] for r in results]),counts,truncated
 
 upload=st.file_uploader("Çekiliş arşivi (no;tarih saat;sayılar)",type=["txt","csv"])
-default=Path(__file__).parent/"veri.txt"
+default=Path(__file__).parent/"ritim_2026"/"veri.txt"
 raw=upload.getvalue().decode("utf-8-sig") if upload else default.read_text(encoding="utf-8-sig") if default.exists() else ""
 rows=parse(raw)
 st.write(f"Geçerli benzersiz çekiliş: {len(rows):,}")
 minimum=st.slider("En az ortak sayı",10,20,10)
 depth=st.slider("En fazla zincir uzunluğu",3,8,5)
 limit=st.number_input("Tabloda saklanacak en fazla zincir",1000,1000000,100000,1000)
-days=st.number_input("Son kaç farklı gün",1,10000,70)
+days=st.number_input("Son kaç farklı gün",1,10000,366)
 dates=list(dict.fromkeys(r[1].split()[0] for r in rows))
 chosen=set(dates[-int(days):])
 rows=[r for r in rows if r[1].split()[0] in chosen]
