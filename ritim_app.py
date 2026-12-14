@@ -170,7 +170,11 @@ if "added_rows" not in st.session_state:
     st.session_state["added_rows"]={}
 st.subheader("Yeni çekiliş ekleme")
 st.caption("Tek, 6, 12 veya toplu çekilişi Milli Piyango metninden yapıştırın.")
-pasted=st.text_area("Çekiliş metni",height=220)
+if st.session_state.pop("clear_pasted",False):
+    st.session_state["pasted_draws"]=""
+notice=st.session_state.pop("save_notice",None)
+if notice: st.success(notice)
+pasted=st.text_area("Çekiliş metni",height=220,key="pasted_draws")
 if st.button("Çekilişleri ekle"):
     incoming,rejected=parse_pasted(pasted)
     try:
@@ -178,12 +182,21 @@ if st.button("Çekilişleri ekle"):
         base=parse(raw)
         st.success(f"{added} yeni çekiliş GitHub arşivine kalıcı kaydedildi.")
         st.write(f"Geçersiz blok: {rejected}")
+        if incoming and rejected==0:
+            st.session_state["clear_pasted"]=True
+            st.session_state["save_notice"]=f"{added} yeni çekiliş GitHub arşivine kalıcı kaydedildi."
+            st.rerun()
     except Exception as exc:
         st.error(f"Kayıt başarısız: {type(exc).__name__}")
 
 merged={r[0]:r for r in base}
 
 rows=sorted(merged.values())
+if rows:
+    st.metric("Hedef çekiliş (son kayıt + 1)",rows[-1][0]+1)
+    st.caption("Bu sıradaki çekiliş numarasıdır; ritim tahmini değildir.")
+else:
+    st.metric("Hedef çekiliş",1)
 raw=serialize(rows)
 st.download_button("Birleşik arşivi TXT indir",raw.encode("utf-8"),"veri.txt")
 st.caption("Kayıtlar GitHub üzerindeki bağımsız ritim_2026 arşivinden okunur.")
