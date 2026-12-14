@@ -17,11 +17,11 @@ def prepare(draws):
 
 def _hour_key(d):return d["dt"][:13]
 
-def snapshot(history):
+def snapshot(history,target_dt=None):
     if len(history)<72:return None
     current=history[-1]
-    hour=_hour_key(current)
-    start=len(history)-1
+    hour=str(target_dt)[:13] if target_dt else _hour_key(current)
+    start=len(history)
     while start>0 and _hour_key(history[start-1])==hour:start-=1
     # Freeze the 72-draw pool at the hour boundary, including when
     # the current hour has already had multiple draws.
@@ -66,7 +66,7 @@ def evaluation(draws,last_n=120):
     rows=[]
     for i in range(73,len(d)):
         if d[i]["no"]!=d[i-1]["no"]+1:continue
-        s=snapshot(d[:i])
+        s=snapshot(d[:i],d[i]["dt"])
         if s is None:continue
         actual=d[i]["nums"]
         row={"Hedef":d[i]["no"],"Tarih":d[i]["dt"]}
