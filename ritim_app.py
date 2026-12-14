@@ -84,10 +84,58 @@ def scan(rows,minimum,maxdepth,limit):
     progress.progress(1.)
     return pd.DataFrame([r[2] for r in results]),counts,truncated
 
+
+def parse_pasted(raw):
+    records=[]
+    rejected=0
+    blocks=re.split(r"(?im)^\s*(?:#{1,6}\s*)?Çekiliş\s*no\s*:\s*",raw)
+    for block in blocks[1:]:
+        lines=[re.sub(r"^#{1,6}\s*","",x.strip()) for x in block.splitlines() if x.strip()]
+        if len(lines)<2 or not lines[0].isdigit():
+            rejected+=1
+            continue
+        date=re.fullmatch(r"(\d{2}\.\d{2}\.\d{4})[- ](\d{2}:\d{2})",lines[1])
+        nums=[int(x) for x in lines[2:] if x.isdigit()]
+        if not date or len(nums)!=20 or len(set(nums))!=20 or not all(1<=x<=80 for x in nums):
+            rejected+=1
+            continue
+        records.append((int(lines[0]),date[1]+" "+date[2],sorted(nums)))
+    return records,rejected
+
+def serialize(rows):
+    return "\n".join(f"{i};{d};{','.join(map(str,ns))}" for i,d,ns in rows)+"\n"
+
+
 upload=st.file_uploader("Çekiliş arşivi (no;tarih saat;sayılar)",type=["txt","csv"])
 default=Path(__file__).parent/"ritim_2026"/"veri.txt"
 raw=upload.getvalue().decode("utf-8-sig") if upload else default.read_text(encoding="utf-8-sig") if default.exists() else ""
-rows=parse(raw)
+base=parse(raw)
+if "added_rows" not in st.session_state:
+    st.session_state["added_rows"]={}
+st.subheader("Yeni çekiliş ekleme")
+st.caption("Tek, 6, 12 veya toplu çekilişi Milli Piyango metninden yapıştırın.")
+pasted=st.text_area("Çekiliş metni",height=220)
+if st.button("Çekilişleri ekle"):
+    incoming,rejected=parse_pasted(pasted)
+    existing={r[0]:r for r in base}
+    existing.update(st.session_state["added_rows"])
+    added=0
+    conflicts=0
+    for row in incoming:
+        if row[0] in existing:
+            if existing[row[0]]!=row: conflicts+=1
+            continue
+        st.session_state["added_rows"][row[0]]=row
+        existing[row[0]]=row
+        added+=1
+    st.success(f"{added} yeni çekiliş eklendi.")
+    st.write(f"Geçersiz blok: {rejected}; çelişkili kayıt: {conflicts}")
+merged={r[0]:r for r in base}
+merged.update(st.session_state["added_rows"])
+rows=sorted(merged.values())
+raw=serialize(rows)
+st.download_button("Birleşik arşivi TXT indir",raw.encode("utf-8"),"veri.txt")
+st.caption("Eklenen kayıtlar bu oturumda tutulur. Kalıcı saklamak için TXT dosyasını indirip GitHub arşivine yükleyin.")
 st.write(f"Geçerli benzersiz çekiliş: {len(rows):,}")
 minimum=st.slider("En az ortak sayı",10,20,10)
 depth=st.slider("En fazla zincir uzunluğu",3,8,5)
