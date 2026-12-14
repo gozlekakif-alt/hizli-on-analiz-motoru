@@ -106,10 +106,66 @@ def serialize(rows):
     return "\n".join(f"{i};{d};{','.join(map(str,ns))}" for i,d,ns in rows)+"\n"
 
 
+
+import urllib.request
+import urllib.error
+import json
+import base64
+
+def github_archive(incoming=None):
+    token=st.secrets["GITHUB_TOKEN"]
+    url="https://api.github.com/repos/gozlekakif-alt/hizli-on-analiz-motoru/contents/ritim_2026/veri.txt"
+    branch="ritim-10plus-lab"
+    headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}
+    def request(url,body=None):
+        req=urllib.request.Request(url,data=json.dumps(body).encode() if body is not None else None,headers=headers,method="PUT" if body is not None else "GET")
+        with urllib.request.urlopen(req,timeout=30) as response:
+            return json.load(response)
+    for attempt in range(3):
+        meta=request(url+"?ref="+branch)
+        if meta.get("encoding")=="base64":
+            raw=base64.b64decode(meta["content"]).decode("utf-8-sig")
+        else:
+            req=urllib.request.Request(url+"?ref="+branch,headers={**headers,"Accept":"application/vnd.github.raw+json"})
+            with urllib.request.urlopen(req,timeout=30) as response:
+                raw=response.read().decode("utf-8-sig")
+        if incoming is None:return raw,0
+        merged={r[0]:r for r in parse(raw)}
+        added=0
+        for row in incoming:
+            if row[0] in merged and merged[row[0]]!=row:
+                raise ValueError("Çelişkili çekiliş numarası: "+str(row[0]))
+            if row[0] not in merged:
+                merged[row[0]]=row
+                added+=1
+        if not added:return raw,0
+        updated=serialize(sorted(merged.values()))
+        try:
+            request(url,{"message":"Append validated 2026 draws","content":base64.b64encode(updated.encode()).decode(),"sha":meta["sha"],"branch":branch})
+            return updated,added
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (409,422) or attempt==2:raise
+
 upload=st.file_uploader("Çekiliş arşivi (no;tarih saat;sayılar)",type=["txt","csv"])
 default=Path(__file__).parent/"ritim_2026"/"veri.txt"
 raw=upload.getvalue().decode("utf-8-sig") if upload else default.read_text(encoding="utf-8-sig") if default.exists() else ""
+try:
+    raw,_=github_archive()
+except Exception:
+    st.error("GitHub arşivine bağlanılamadı. GITHUB_TOKEN ayarını kontrol edin.")
+    st.stop()
 base=parse(raw)
+if upload:
+    uploaded=upload.getvalue().decode("utf-8-sig")
+    uploaded_rows=parse(uploaded)
+    if not uploaded_rows: uploaded_rows,_=parse_pasted(uploaded)
+    if st.button("TXT dosyasını GitHub arşivine kaydet"):
+        try:
+            raw,n=github_archive(uploaded_rows)
+            base=parse(raw)
+            st.success(f"{n} yeni çekiliş GitHub arşivine kaydedildi.")
+        except Exception as exc:
+            st.error(f"Kayıt başarısız: {type(exc).__name__}")
 if "added_rows" not in st.session_state:
     st.session_state["added_rows"]={}
 st.subheader("Yeni çekiliş ekleme")
@@ -117,25 +173,20 @@ st.caption("Tek, 6, 12 veya toplu çekilişi Milli Piyango metninden yapıştır
 pasted=st.text_area("Çekiliş metni",height=220)
 if st.button("Çekilişleri ekle"):
     incoming,rejected=parse_pasted(pasted)
-    existing={r[0]:r for r in base}
-    existing.update(st.session_state["added_rows"])
-    added=0
-    conflicts=0
-    for row in incoming:
-        if row[0] in existing:
-            if existing[row[0]]!=row: conflicts+=1
-            continue
-        st.session_state["added_rows"][row[0]]=row
-        existing[row[0]]=row
-        added+=1
-    st.success(f"{added} yeni çekiliş eklendi.")
-    st.write(f"Geçersiz blok: {rejected}; çelişkili kayıt: {conflicts}")
+    try:
+        raw,added=github_archive(incoming)
+        base=parse(raw)
+        st.success(f"{added} yeni çekiliş GitHub arşivine kalıcı kaydedildi.")
+        st.write(f"Geçersiz blok: {rejected}")
+    except Exception as exc:
+        st.error(f"Kayıt başarısız: {type(exc).__name__}")
+
 merged={r[0]:r for r in base}
-merged.update(st.session_state["added_rows"])
+
 rows=sorted(merged.values())
 raw=serialize(rows)
 st.download_button("Birleşik arşivi TXT indir",raw.encode("utf-8"),"veri.txt")
-st.caption("Eklenen kayıtlar bu oturumda tutulur. Kalıcı saklamak için TXT dosyasını indirip GitHub arşivine yükleyin.")
+st.caption("Kayıtlar GitHub üzerindeki bağımsız ritim_2026 arşivinden okunur.")
 st.write(f"Geçerli benzersiz çekiliş: {len(rows):,}")
 minimum=st.slider("En az ortak sayı",10,20,10)
 depth=st.slider("En fazla zincir uzunluğu",3,8,5)
