@@ -712,3 +712,33 @@ try:
             st.write("**"+model+"**",", ".join(map(str,sorted(numbers))))
 except Exception as exc:
     st.error("V260 araştırma paneli çalıştırılamadı: "+str(exc))
+
+
+# V261: 72-draw hourly frozen pools + last six actual draws.
+st.divider()
+st.subheader("🧪 V261 · 72Ç sıcaklık havuzları + son 6 çekiliş seyri")
+st.caption("Her saat başlangıcında önceki 72 çekilişle 5×16 havuz sabitlenir. Son 6 çekilişin sayısal seyri kupon adaylarına katılır.")
+try:
+    from v261_72havuz_6seyir import evaluation as v261_evaluation, current as v261_current
+    import pandas as pd
+    v261_rows,v261_summary=v261_evaluation(draws,last_n=120)
+    if v261_summary:
+        st.dataframe(pd.DataFrame(v261_summary),hide_index=True,use_container_width=True)
+        st.caption("Rastgele 10 sayılık kuponun beklenen isabeti 2,50/10. Sonuçlar geçmişe dönük kronolojik testtir; canlı ön kayıt değildir.")
+        st.dataframe(pd.DataFrame(v261_rows).tail(24),hide_index=True,use_container_width=True)
+        st.download_button("V261 kronolojik test CSV indir",
+            pd.DataFrame(v261_rows).to_csv(index=False).encode("utf-8-sig"),
+            "v261_72havuz_6seyir_test.csv",mime="text/csv")
+    v261_now=v261_current(draws)
+    if v261_now:
+        st.write("**Son kaynak çekiliş:**",v261_now["source_no"])
+        st.write("**Son 6 çekilişte havuzlara düşen toplam geliş:**",
+                 " · ".join(f"H{i+1}: {n}" for i,n in enumerate(v261_now["pool6"])))
+        for i,pool in enumerate(v261_now["pools"]):
+            with st.expander(f"H{i+1} · 16 sayı"):
+                st.write(", ".join(map(str,pool)))
+        for method,numbers in v261_now["coupons"].items():
+            st.write("**"+method+"**",", ".join(map(str,numbers)))
+        st.warning("Bu adaylar arşivdeki son altı çekilişe göre hesaplanır; önceden mühürlenmiş canlı kupon değildir. Oyun avantajı kanıtlanmamıştır.")
+except Exception as exc:
+    st.error("V261 paneli çalıştırılamadı: "+str(exc))
