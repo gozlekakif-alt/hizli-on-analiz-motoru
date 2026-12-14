@@ -92,12 +92,9 @@ st.write(f"Geçerli benzersiz çekiliş: {len(rows):,}")
 minimum=st.slider("En az ortak sayı",10,20,10)
 depth=st.slider("En fazla zincir uzunluğu",3,8,5)
 limit=st.number_input("Tabloda saklanacak en fazla zincir",1000,1000000,100000,1000)
-days=st.number_input("Son kaç farklı gün",1,10000,366)
-dates=list(dict.fromkeys(r[1].split()[0] for r in rows))
-chosen=set(dates[-int(days):])
-rows=[r for r in rows if r[1].split()[0] in chosen]
+st.info("Arşivdeki tüm geçerli çekilişler taranır; gün sınırı yoktur.")
 st.write(f"Seçili çekiliş: {len(rows):,}; ikili karşılaştırma: {len(rows)*(len(rows)-1)//2:,}")
-signature=(hashlib.sha256(raw.encode()).hexdigest(),minimum,depth,int(limit),int(days))
+signature=(hashlib.sha256(raw.encode()).hexdigest(),minimum,depth,int(limit))
 if len(rows)>30000:
     st.warning("Büyük arşiv: tam tarama çok uzun sürebilir. Önce küçük bir dönem seçin.")
 confirm=st.checkbox("Uzun taramayı kabul ediyorum") if len(rows)>30000 else True
