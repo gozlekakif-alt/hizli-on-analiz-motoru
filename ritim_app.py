@@ -44,6 +44,29 @@ def parse(raw):
                 rows[int(m[1])]=(m[2],ns)
     return [(i,*rows[i]) for i in sorted(rows)]
 
+
+@st.cache_data(show_spinner=False)
+def pair_watch(rows, minimum):
+    from itertools import combinations
+    families={}
+    masks=[sum(1<<(x-1) for x in ns) for _,_,ns in rows]
+    a=np.array([x&((1<<64)-1) for x in masks],dtype=np.uint64)
+    b=np.array([x>>64 for x in masks],dtype=np.uint64)
+    for i in range(len(rows)):
+        for j in edges(a,b,i,minimum):
+            j=int(j)
+            common=masks[i]&masks[j]
+            nums=[k+1 for k in range(80) if common>>k&1]
+            for family in combinations(nums,minimum):
+                if family not in families: families[family]=set()
+                families[family].update((i,j))
+    records=[]
+    for family,occ in families.items():
+        if len(occ)!=2: continue
+        i,j=sorted(occ)
+        records.append({"aile":",".join(map(str,family)),"ilk":rows[i][0],"ikinci":rows[j][0],"ilk tarih":rows[i][1],"ikinci tarih":rows[j][1],"aralık":rows[j][0]-rows[i][0]})
+    return pd.DataFrame(records,columns=["aile","ilk","ikinci","ilk tarih","ikinci tarih","aralık"])
+
 def scan(rows,minimum,maxdepth,limit):
     n=len(rows)
     a=np.zeros(n,np.uint64); b=a.copy()
@@ -219,9 +242,24 @@ if "result" in st.session_state and st.session_state.get("signature")==signature
     if truncated:st.warning("Tablo sınırına ulaşıldı; sayaçlar tam, tablo kısmi.")
     if not df.empty:
         tolerance=st.number_input("En büyük aralık farkı",0,1000000,72)
-        st.dataframe(df.sort_values(["sapma","tekrar"],ascending=[True,False]),use_container_width=True)
+        st.dataframe(df.sort_values(["sapma","tekrar"],ascending=[True,False]),use_container_width=True,hide_index=True)
         st.write("Tolerans içindeki kayıtlar")
         st.dataframe(df[df.sapma<=tolerance].sort_values("sapma"))
         st.download_button("CSV indir",df.to_csv(index=False).encode("utf-8-sig"),"ritimler.csv")
     else:st.info("Zincir bulunamadı.")
 st.caption("Tam tarama karesel maliyetlidir. 1000 gün performansı henüz ölçülmedi. Zincir sayıları benzersiz aile değil, çekiliş kombinasyonlarıdır.")
+
+st.subheader("İki kez birleşen aileler")
+st.caption("Tam olarak iki gözlenen birleşmesi olan sabit sayı kümeleri. Tek aralık ritim kanıtı değildir.")
+if len(rows)>30000:
+    st.warning("Bu tarama çok sayıda aile üretebilir ve bellek sınırına ulaşabilir.")
+pair_confirm=st.checkbox("Büyük ikili taramayı kabul ediyorum") if len(rows)>30000 else True
+if st.button("İkili aileleri tara",disabled=len(rows)<2 or not pair_confirm):
+    with st.spinner("İkili aileler hesaplanıyor..."):
+        st.session_state["pair_result"]=pair_watch(rows,10)
+        st.session_state["pair_signature"]=signature
+if st.session_state.get("pair_signature")==signature:
+    pairs=st.session_state["pair_result"]
+    st.metric("Tam iki kez birleşen 10'lu aile",len(pairs))
+    st.dataframe(pairs,hide_index=True,use_container_width=True)
+    st.download_button("İkili aileleri CSV indir",pairs.to_csv(index=False).encode("utf-8-sig"),"ikili_aileler.csv")
