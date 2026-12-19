@@ -203,7 +203,26 @@ def main():
     ids=sorted(incoming)
     st.metric("Kaynakta geçerli toplam kayıt",len(incoming))
     st.write(f"Çekiliş aralığı: {ids[0]}–{ids[-1]}; aradaki eksik numara: {ids[-1]-ids[0]+1-len(ids)}")
-    st.dataframe([{"ay":m,"kayıt":len(rows),"ilk":min(rows),"son":max(rows),"eksik":max(rows)-min(rows)+1-len(rows)} for m,rows in data.items()])
+    from calendar import monthrange
+    from collections import Counter
+    from datetime import date
+    today=datetime.now(TZ).date()
+    coverage=[]
+    incomplete=False
+    for m,rows in data.items():
+        y,mo=map(int,m.split("-"))
+        counts=Counter(parse_date(row[0]).date() for row in rows.values())
+        finished=[date(y,mo,d) for d in range(1,monthrange(y,mo)[1]+1) if date(y,mo,d)<today]
+        missing_days=sum(counts[d]==0 for d in finished)
+        incomplete_days=sum(counts[d]<217 for d in finished)
+        estimated_missing=sum(max(0,217-counts[d]) for d in finished)
+        gaps=max(rows)-min(rows)+1-len(rows)
+        incomplete |= bool(incomplete_days or gaps)
+        coverage.append({"ay":m,"kayıt":len(rows),"ilk":min(rows),"son":max(rows),"numara boşluğu":gaps,"verisiz gün":missing_days,"eksik gün":incomplete_days,"tahmini eksik kayıt":estimated_missing})
+    st.dataframe(coverage)
+    if incomplete:
+        st.warning("Bu veri tam ay arşivi değildir. 217 çekiliş/gün varsayımıyla geçmiş tamamlanmış günlerin kapsama durumu gösterilir. Numara boşluğu 0 olması ayın eksiksiz olduğu anlamına gelmez.")
+    allow_partial=st.checkbox("Eksik arşivi ayrı, kısmi veri olarak kaydetmeyi kabul ediyorum") if incomplete else True
     st.download_button("Doğrulanmış biçimde TXT indir",serialize(incoming),"ritim_otomatik_2026.txt")
     if not token:
         return
@@ -226,7 +245,7 @@ def main():
             if len(merged)>len(old):
                 updates.append((path,merged,sha,len(merged)-len(old)))
         st.metric("Yeni kayıt",sum(u[3] for u in updates))
-        if st.button("Bağımsız arşive kaydet",disabled=not updates):
+        if st.button("Bağımsız arşive kaydet",disabled=not updates or not allow_partial):
             completed=0
             for path,merged,sha,added in updates:
                 commit=github_save(path,merged,token,sha)
