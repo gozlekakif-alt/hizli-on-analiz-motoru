@@ -66,7 +66,7 @@ def parse_csv(raw, month):
         raise ValueError("CSV biçimi okunamadı")
     reader = csv.DictReader(io.StringIO(raw), dialect=dialect)
     fields = reader.fieldnames or []
-    idkey = choose(fields, {"cekilisno","cekilisnumarasi","cekilisnumara","drawnumber","drawno","drawid","draw","number","id","concourse"})
+    idkey = choose(fields, {"cekilis","cekilisno","cekilisnumarasi","cekilisnumara","drawnumber","drawno","drawid","draw","number","id","concourse"})
     datekey = choose(fields, {"tarih","cekilistarihi","datetime","drawdate","date","timestamp","drawdatetime","tarihsaat","cekilistarihsaat"})
     timekey = choose(fields, {"saat","time","cekilissaati","hour","drawhour","drawtime"}, False)
     numskey = choose(fields, {"sayilar","numaralar","numbers","winningnumbers","winningnumber","sonuclar","kazananumaralar","kazanannumaralar","winningnums","drawnumbers"})
