@@ -172,8 +172,11 @@ def main():
     st.title("Bağımsız Hızlı On Arşivi · 2026")
     st.caption("Eski ritim arşivi salt okunur. Yeni kayıtlar ayrı GitHub dalına, ay bazında kaydedilir.")
     st.markdown("[CSV veri kaynağı — Lotobak](https://www.lotobak.com.tr/veri/gelistiriciler/)")
-    months=st.multiselect("Alınacak aylar", [f"2026-{i:02}" for i in range(1,13)],default=["2026-01"])
-    months=sorted(months)
+    all_months=[f"2026-{i:02}" for i in range(1,13)]
+    if st.checkbox("2026 yılının bütün aylarını tara",value=True):
+        months=all_months
+    else:
+        months=sorted(st.multiselect("Alınacak aylar",all_months,default=["2026-11","2026-12"]))
     try:
         token=st.secrets.get("GITHUB_TOKEN")
     except Exception:
