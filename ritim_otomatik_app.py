@@ -182,23 +182,33 @@ def main():
         st.warning("GitHub kayıt ve karşılaştırma için Streamlit Secrets içinde GITHUB_TOKEN gerekir. Tokeni sohbet ekranına yazmayın.")
     if st.button("Kaynağı indir ve doğrula",disabled=not months):
         st.session_state.pop("preview",None)
-        try:
-            data={}
-            seen=set()
-            for month in months:
+        data={}
+        errors={}
+        seen=set()
+        for month in months:
+            try:
                 with st.spinner(month+" indiriliyor..."):
                     rows=parse_csv(download(month),month)
                 if seen & set(rows):
                     raise ValueError("Aylar arasında tekrarlı çekiliş numarası")
                 seen.update(rows)
                 data[month]=rows
-            st.session_state["preview"]=(months,data)
-        except Exception as exc:
-            st.error(f"Kaynak doğrulanamadı; hiçbir şey kaydedilmedi. {type(exc).__name__}: {str(exc)[:300]}")
+            except HTTPError as exc:
+                errors[month]=f"Kaynakta bulunamadı (HTTP {exc.code})" if exc.code==404 else f"HTTP {exc.code}"
+            except Exception as exc:
+                errors[month]=f"{type(exc).__name__}: {str(exc)[:150]}"
+        st.session_state["preview"]=(months,data,errors)
     preview=st.session_state.get("preview")
     if not preview or preview[0]!=months:
         return
     data=preview[1]
+    errors=preview[2] if len(preview)>2 else {}
+    if errors:
+        st.warning("Bazı aylar alınamadı. Başarıyla alınan aylar korunur.")
+        st.dataframe([{"ay":m,"durum":err} for m,err in errors.items()])
+    if not data:
+        st.error("Seçilen aylardan hiçbir kayıt alınamadı.")
+        return
     incoming={n:row for rows in data.values() for n,row in rows.items()}
     ids=sorted(incoming)
     st.metric("Kaynakta geçerli toplam kayıt",len(incoming))
@@ -208,7 +218,7 @@ def main():
     from datetime import date
     today=datetime.now(TZ).date()
     coverage=[]
-    incomplete=False
+    incomplete=bool(errors)
     for m,rows in data.items():
         y,mo=map(int,m.split("-"))
         counts=Counter(parse_date(row[0]).date() for row in rows.values())
