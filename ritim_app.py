@@ -57,7 +57,7 @@ def pair_watch(rows, minimum):
             j=int(j)
             common=masks[i]&masks[j]
             nums=[k+1 for k in range(80) if common>>k&1]
-            for family in combinations(nums,minimum):
+            for family in (f for size in range(minimum,len(nums)+1) for f in combinations(nums,size)):
                 if family not in families: families[family]=set()
                 families[family].update((i,j))
     records=[]
@@ -67,11 +67,11 @@ def pair_watch(rows, minimum):
             i,j,k=sorted(occ)[:3]
             first=rows[j][0]-rows[i][0]
             second=rows[k][0]-rows[j][0]
-            triples.append({"aile":",".join(map(str,family)),"ilk":rows[i][0],"ikinci":rows[j][0],"üçüncü":rows[k][0],"üçüncü tarih":rows[k][1],"ilk aralık":first,"ikinci aralık":second,"sapma":second-first,"oran %":100*second/first,"toplam tekrar":len(occ)})
+            triples.append({"ortak":len(family),"aile":",".join(map(str,family)),"ilk":rows[i][0],"ikinci":rows[j][0],"üçüncü":rows[k][0],"üçüncü tarih":rows[k][1],"ilk aralık":first,"ikinci aralık":second,"sapma":second-first,"oran %":100*second/first,"toplam tekrar":len(occ)})
         if len(occ)!=2: continue
         i,j=sorted(occ)
-        records.append({"aile":",".join(map(str,family)),"ilk":rows[i][0],"ikinci":rows[j][0],"ilk tarih":rows[i][1],"ikinci tarih":rows[j][1],"aralık":rows[j][0]-rows[i][0]})
-    return pd.DataFrame(records,columns=["aile","ilk","ikinci","ilk tarih","ikinci tarih","aralık"]), pd.DataFrame(triples,columns=["aile","ilk","ikinci","üçüncü","üçüncü tarih","ilk aralık","ikinci aralık","sapma","oran %","toplam tekrar"])
+        records.append({"ortak":len(family),"aile":",".join(map(str,family)),"ilk":rows[i][0],"ikinci":rows[j][0],"ilk tarih":rows[i][1],"ikinci tarih":rows[j][1],"aralık":rows[j][0]-rows[i][0]})
+    return pd.DataFrame(records,columns=["ortak","aile","ilk","ikinci","ilk tarih","ikinci tarih","aralık"]), pd.DataFrame(triples,columns=["ortak","aile","ilk","ikinci","üçüncü","üçüncü tarih","ilk aralık","ikinci aralık","sapma","oran %","toplam tekrar"])
 
 def scan(rows,minimum,maxdepth,limit):
     n=len(rows)
@@ -262,19 +262,21 @@ if len(rows)>30000:
 pair_confirm=st.checkbox("Büyük ikili taramayı kabul ediyorum") if len(rows)>30000 else True
 if st.button("İkili aileleri tara",disabled=len(rows)<2 or not pair_confirm):
     with st.spinner("İkili aileler hesaplanıyor..."):
-        st.session_state["pair_result"]=pair_watch(rows,10)
+        st.session_state["pair_result"]=pair_watch(rows,minimum)
         st.session_state["pair_signature"]=signature
 if st.session_state.get("pair_signature")==signature:
     pairs,triples=st.session_state["pair_result"]
     pairs=pairs.copy()
     pairs["ikinci birleşmeden geçen"]=rows[-1][0]-pairs["ikinci"]
-    st.metric("Tam iki kez birleşen 10'lu aile",len(pairs))
+    st.metric("Tam iki kez birleşen 10 ve üzeri (seçili alt sınır) aile",len(pairs))
+    st.dataframe(pairs.groupby("ortak").size().rename("ikili aile adedi"),use_container_width=True)
     st.dataframe(pairs,hide_index=True,use_container_width=True)
     st.download_button("İkili aileleri CSV indir",pairs.to_csv(index=False).encode("utf-8-sig"),"ikili_aileler.csv")
 
     st.subheader("Gerçek üçüncü birleşme analizi")
-    st.caption("Her benzersiz 10'lu ailenin ilk üç gerçek birleşmesi kullanılır. Negatif sapma erken, pozitif sapma geç birleşmedir.")
+    st.caption("Her benzersiz 10 ve üzeri (seçili alt sınır) ailenin ilk üç gerçek birleşmesi kullanılır. Negatif sapma erken, pozitif sapma geç birleşmedir.")
     st.metric("En az üç kez birleşen benzersiz aile",len(triples))
+    st.dataframe(triples.groupby("ortak").size().rename("en az üç birleşme"),use_container_width=True)
     st.dataframe(triples,hide_index=True,use_container_width=True)
     st.download_button("Üçüncü birleşme CSV indir",triples.to_csv(index=False).encode("utf-8-sig"),"ucuncu_birlesme.csv")
     if not triples.empty:
@@ -284,6 +286,6 @@ if st.session_state.get("pair_signature")==signature:
         st.dataframe(pd.DataFrame([{"tolerans":t,"aile":int((triples["sapma"].abs()<=t).sum()),"oran %":100*(triples["sapma"].abs()<=t).mean()} for t in [6,12,24,36,72]]),hide_index=True)
     from math import comb
     q=comb(70,10)/comb(80,20)
-    st.caption(f"Bağımsız eşit olasılıklı çekilişte sabit 10'lu ailenin tek çekilişte birleşme olasılığı: {q:.3g}. Gözlenen üçlülerin seçilim yanlılığı ve eksik arşiv nedeniyle bu tablo tek başına rastgelelik testi değildir.")
+    st.caption(f"Bağımsız eşit olasılıklı çekilişte sabit 10 sayının tek çekilişte birleşme olasılığı: {q:.3g}. Gözlenen üçlülerin seçilim yanlılığı ve eksik arşiv nedeniyle bu tablo tek başına rastgelelik testi değildir.")
     missing=rows[-1][0]-rows[0][0]+1-len(rows)
     if missing: st.warning(f"Arşivde {missing} çekiliş numarası eksik; birleşme sayıları ve aralıklar eksik gözlem içerebilir.")
